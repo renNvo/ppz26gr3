@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, flashcardSetsApi } from "@/lib/api";
+import { ApiError, flashcardSetsApi, flashcardsApi } from "@/lib/api";
 import { DashboardPage } from "@/pages/DashboardPage";
 import type { FlashcardSet } from "@/types/flashcardSet";
 
@@ -46,10 +46,18 @@ vi.mock("@/lib/api", async (importOriginal) => {
       update: vi.fn(),
       delete: vi.fn(),
     },
+    flashcardsApi: {
+      getAll: vi.fn(),
+      getById: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      delete: vi.fn(),
+    },
   };
 });
 
 const mockedApi = vi.mocked(flashcardSetsApi);
+const mockedFlashcardsApi = vi.mocked(flashcardsApi);
 
 function renderDashboard() {
   return render(
@@ -249,5 +257,73 @@ describe("DashboardPage", () => {
     await user.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
 
     expect(await screen.findByText("Geografia")).toBeInTheDocument();
+  });
+
+  it("renders links to open each flashcard set", async () => {
+    mockedApi.getAll.mockResolvedValue([
+      { id: 1, name: "Angielski B2", description: "Słówka" },
+      { id: 2, name: "Biologia", description: null },
+    ]);
+
+    renderDashboard();
+
+    const openLink = await screen.findByRole("link", {
+      name: "Otwórz zestaw Angielski B2",
+    });
+    expect(openLink).toHaveAttribute("href", "/sets/1");
+    expect(
+      screen.getByRole("link", { name: "Otwórz zestaw Biologia" })
+    ).toHaveAttribute("href", "/sets/2");
+  });
+
+  it("opens add flashcard dialog from dashboard, validates empty fields, and assigns flashcard to selected set", async () => {
+    const user = userEvent.setup();
+    mockedApi.getAll.mockResolvedValue([
+      { id: 1, name: "Angielski B2", description: "Słówka" },
+      { id: 2, name: "Biologia", description: "Komórka" },
+    ]);
+    mockedFlashcardsApi.create.mockResolvedValue({
+      id: 50,
+      front: "Mitoza",
+      back: "Podział jądra komórkowego",
+      flashcardSetId: 2,
+    });
+
+    renderDashboard();
+
+    await screen.findByText("Angielski B2");
+    await user.click(screen.getByRole("button", { name: "Dodaj fiszkę" }));
+
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Dodaj fiszkę" })
+    );
+
+    expect(
+      within(dialog).getByText("Przód fiszki nie może być pusty.")
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Tył fiszki nie może być pusty.")
+    ).toBeInTheDocument();
+    expect(mockedFlashcardsApi.create).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByLabelText("Zestaw fiszek"));
+    await user.click(await screen.findByRole("option", { name: "Biologia" }));
+
+    await user.type(within(dialog).getByLabelText("Przód fiszki"), "  Mitoza  ");
+    await user.type(
+      within(dialog).getByLabelText("Tył fiszki"),
+      "  Podział jądra komórkowego  "
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Dodaj fiszkę" })
+    );
+
+    await waitFor(() => {
+      expect(mockedFlashcardsApi.create).toHaveBeenCalledWith(2, {
+        front: "Mitoza",
+        back: "Podział jądra komórkowego",
+      });
+    });
   });
 });

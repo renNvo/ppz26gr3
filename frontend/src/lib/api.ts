@@ -6,6 +6,10 @@ import type {
   RegisterResponse,
 } from "@/types/auth";
 import type {
+  Flashcard,
+  FlashcardPayload,
+} from "@/types/flashcard";
+import type {
   FlashcardSet,
   FlashcardSetPayload,
 } from "@/types/flashcardSet";
@@ -165,6 +169,40 @@ export const flashcardSetsApi = {
 
   delete(id: number): Promise<void> {
     return apiRequest<void>(`/api/sets/${id}`, {
+      method: "DELETE",
+    });
+  },
+};
+
+export const flashcardsApi = {
+  getAll(setId: number): Promise<Flashcard[]> {
+    return apiRequest<Flashcard[]>(`/api/sets/${setId}/flashcards`);
+  },
+
+  getById(setId: number, flashcardId: number): Promise<Flashcard> {
+    return apiRequest<Flashcard>(`/api/sets/${setId}/flashcards/${flashcardId}`);
+  },
+
+  create(setId: number, payload: FlashcardPayload): Promise<Flashcard> {
+    return apiRequest<Flashcard>(`/api/sets/${setId}/flashcards`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    setId: number,
+    flashcardId: number,
+    payload: FlashcardPayload
+  ): Promise<Flashcard> {
+    return apiRequest<Flashcard>(`/api/sets/${setId}/flashcards/${flashcardId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  delete(setId: number, flashcardId: number): Promise<void> {
+    return apiRequest<void>(`/api/sets/${setId}/flashcards/${flashcardId}`, {
       method: "DELETE",
     });
   },

@@ -1,7 +1,10 @@
+import type { FlashcardPayload } from "@/types/flashcard";
 import type { FlashcardSetPayload } from "@/types/flashcardSet";
 
 export const FLASHCARD_SET_NAME_MAX_LENGTH = 255;
 export const FLASHCARD_SET_DESCRIPTION_MAX_LENGTH = 1000;
+export const FLASHCARD_FRONT_MAX_LENGTH = 2000;
+export const FLASHCARD_BACK_MAX_LENGTH = 2000;
 
 export interface RegisterFormValues {
   username: string;
@@ -97,5 +100,58 @@ export function normalizeFlashcardSetPayload(
   return {
     name: values.name.trim(),
     description: trimmedDescription || null,
+  };
+}
+
+export interface FlashcardFormValues {
+  setId: string;
+  front: string;
+  back: string;
+}
+
+export type FlashcardFieldErrors = Partial<
+  Record<keyof FlashcardFormValues, string>
+>;
+
+export function validateFlashcardForm(
+  values: FlashcardFormValues,
+  options?: { requireSet?: boolean }
+): FlashcardFieldErrors {
+  const errors: FlashcardFieldErrors = {};
+  const requireSet = options?.requireSet ?? true;
+
+  if (requireSet) {
+    if (
+      !values.setId ||
+      !/^\d+$/.test(values.setId) ||
+      Number(values.setId) <= 0
+    ) {
+      errors.setId = "Wybierz zestaw, do którego chcesz przypisać fiszkę.";
+    }
+  }
+
+  const trimmedFront = values.front.trim();
+  if (!trimmedFront) {
+    errors.front = "Przód fiszki nie może być pusty.";
+  } else if (trimmedFront.length > FLASHCARD_FRONT_MAX_LENGTH) {
+    errors.front = `Przód fiszki może mieć maksymalnie ${FLASHCARD_FRONT_MAX_LENGTH} znaków.`;
+  }
+
+  const trimmedBack = values.back.trim();
+  if (!trimmedBack) {
+    errors.back = "Tył fiszki nie może być pusty.";
+  } else if (trimmedBack.length > FLASHCARD_BACK_MAX_LENGTH) {
+    errors.back = `Tył fiszki może mieć maksymalnie ${FLASHCARD_BACK_MAX_LENGTH} znaków.`;
+  }
+
+  return errors;
+}
+
+export function normalizeFlashcardPayload(
+  values: Pick<FlashcardFormValues, "front" | "back">
+): FlashcardPayload {
+  return {
+    front: values.front.trim(),
+    back: values.back.trim(),
   };
 }

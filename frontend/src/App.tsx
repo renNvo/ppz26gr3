@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/context/ThemeContext";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { SetDetailPage } from "@/pages/SetDetailPage";
 
 export function App() {
   return (
@@ -22,6 +23,7 @@ export function App() {
             <Route element={<ProtectedRoute />}>
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/sets" element={<DashboardPage />} />
+              <Route path="/sets/:setId" element={<SetDetailPage />} />
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />

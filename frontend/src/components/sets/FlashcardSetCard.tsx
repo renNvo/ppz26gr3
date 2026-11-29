@@ -1,4 +1,5 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { FolderOpen, Pencil, Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -24,7 +25,12 @@ export function FlashcardSetCard({
     <Card className="flex h-full flex-col justify-between transition-shadow hover:shadow-md">
       <CardHeader>
         <CardTitle className="line-clamp-2 break-words text-lg leading-snug">
-          {set.name}
+          <Link
+            to={`/sets/${set.id}`}
+            className="rounded-xs hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {set.name}
+          </Link>
         </CardTitle>
       </CardHeader>
 
@@ -38,29 +44,41 @@ export function FlashcardSetCard({
         )}
       </CardContent>
 
-      <CardFooter className="justify-end gap-2 border-t pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onEdit(set)}
-          aria-label={`Edytuj zestaw ${set.name}`}
-        >
-          <Pencil className="size-4" />
-          <span>Edytuj</span>
+      <CardFooter className="justify-between gap-2 border-t pt-4">
+        <Button asChild variant="secondary" size="sm">
+          <Link
+            to={`/sets/${set.id}`}
+            aria-label={`Otwórz zestaw ${set.name}`}
+          >
+            <FolderOpen className="size-4" />
+            <span>Otwórz</span>
+          </Link>
         </Button>
 
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() => onDelete(set)}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          aria-label={`Usuń zestaw ${set.name}`}
-        >
-          <Trash2 className="size-4" />
-          <span>Usuń</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onEdit(set)}
+            aria-label={`Edytuj zestaw ${set.name}`}
+          >
+            <Pencil className="size-4" />
+            <span>Edytuj</span>
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => onDelete(set)}
+            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            aria-label={`Usuń zestaw ${set.name}`}
+          >
+            <Trash2 className="size-4" />
+            <span>Usuń</span>
+          </Button>
+        </div>
       </CardFooter>
     </Card>
   );

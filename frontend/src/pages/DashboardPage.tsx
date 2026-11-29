@@ -4,12 +4,14 @@ import {
   Layers,
   LogIn,
   Plus,
+  PlusCircle,
   RefreshCw,
   Search,
   X,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { FlashcardFormDialog } from "@/components/flashcards/FlashcardFormDialog";
 import { Navbar } from "@/components/layout/Navbar";
 import { DeleteFlashcardSetDialog } from "@/components/sets/DeleteFlashcardSetDialog";
 import { FlashcardSetCard } from "@/components/sets/FlashcardSetCard";
@@ -21,7 +23,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
-import { ApiError, flashcardSetsApi } from "@/lib/api";
+import { ApiError, flashcardSetsApi, flashcardsApi } from "@/lib/api";
+import type { FlashcardPayload } from "@/types/flashcard";
 import type { FlashcardSet, FlashcardSetPayload } from "@/types/flashcardSet";
 
 interface LoadErrorState {
@@ -64,6 +67,7 @@ export function DashboardPage() {
   const [editingSet, setEditingSet] = useState<FlashcardSet | null>(null);
 
   const [deletingSet, setDeletingSet] = useState<FlashcardSet | null>(null);
+  const [isAddFlashcardOpen, setIsAddFlashcardOpen] = useState(false);
 
   const fetchSets = useCallback(async () => {
     setIsLoading(true);
@@ -134,6 +138,16 @@ export function DashboardPage() {
     toast.success(`Usunięto zestaw „${set.name}”.`);
   }
 
+  async function handleCreateFlashcard(
+    setId: number,
+    payload: FlashcardPayload
+  ) {
+    await flashcardsApi.create(setId, payload);
+    const targetName =
+      sets.find((item) => item.id === setId)?.name ?? "wybranego zestawu";
+    toast.success(`Dodano fiszkę do zestawu „${targetName}”.`);
+  }
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Navbar />
@@ -156,10 +170,22 @@ export function DashboardPage() {
             </p>
           </div>
 
-          <Button type="button" onClick={openCreateDialog}>
-            <Plus className="size-4" />
-            <span>Utwórz nowy zestaw</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            {!isLoading && !loadError && sets.length > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsAddFlashcardOpen(true)}
+              >
+                <PlusCircle className="size-4" />
+                <span>Dodaj fiszkę</span>
+              </Button>
+            )}
+            <Button type="button" onClick={openCreateDialog}>
+              <Plus className="size-4" />
+              <span>Utwórz nowy zestaw</span>
+            </Button>
+          </div>
         </div>
 
         {!isLoading && !loadError && sets.length > 0 && (
@@ -292,6 +318,15 @@ export function DashboardPage() {
           if (!open) setDeletingSet(null);
         }}
         onConfirm={handleDeleteConfirm}
+      />
+
+      <FlashcardFormDialog
+        open={isAddFlashcardOpen}
+        onOpenChange={setIsAddFlashcardOpen}
+        mode="create"
+        sets={sets}
+        defaultSetId={sets[0]?.id ?? null}
+        onSubmit={handleCreateFlashcard}
       />
     </div>
   );
