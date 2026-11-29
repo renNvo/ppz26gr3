@@ -112,6 +112,9 @@ describe("SetDetailPage", () => {
     expect(screen.getByText("poddać się")).toBeInTheDocument();
     expect(screen.getByText("to look up")).toBeInTheDocument();
     expect(screen.getByText("wyszukać")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Rozpocznij naukę" })
+    ).toHaveAttribute("href", "/sets/1/study");
   });
 
   it("renders empty state when set has no flashcards", async () => {
@@ -125,6 +128,9 @@ describe("SetDetailPage", () => {
       await screen.findByText("Ten zestaw nie ma jeszcze żadnych fiszek")
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Liczba fiszek: 0")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Rozpocznij naukę" })
+    ).toBeDisabled();
   });
 
   it("blocks empty or whitespace-only flashcard submission with validation errors", async () => {

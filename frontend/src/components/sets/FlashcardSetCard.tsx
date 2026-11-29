@@ -1,4 +1,4 @@
-import { FolderOpen, Pencil, Trash2 } from "lucide-react";
+import { FolderOpen, GraduationCap, Pencil, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,18 +44,30 @@ export function FlashcardSetCard({
         )}
       </CardContent>
 
-      <CardFooter className="justify-between gap-2 border-t pt-4">
-        <Button asChild variant="secondary" size="sm">
-          <Link
-            to={`/sets/${set.id}`}
-            aria-label={`Otwórz zestaw ${set.name}`}
-          >
-            <FolderOpen className="size-4" />
-            <span>Otwórz</span>
-          </Link>
-        </Button>
-
+      <CardFooter className="flex-col items-stretch gap-2 border-t pt-4">
         <div className="flex items-center gap-2">
+          <Button asChild size="sm" className="flex-1">
+            <Link
+              to={`/sets/${set.id}/study`}
+              aria-label={`Rozpocznij naukę zestawu ${set.name}`}
+            >
+              <GraduationCap className="size-4" />
+              <span>Ucz się</span>
+            </Link>
+          </Button>
+
+          <Button asChild variant="secondary" size="sm" className="flex-1">
+            <Link
+              to={`/sets/${set.id}`}
+              aria-label={`Otwórz zestaw ${set.name}`}
+            >
+              <FolderOpen className="size-4" />
+              <span>Otwórz</span>
+            </Link>
+          </Button>
+        </div>
+
+        <div className="flex items-center justify-end gap-2">
           <Button
             type="button"
             variant="outline"

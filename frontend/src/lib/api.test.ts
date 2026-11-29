@@ -5,6 +5,7 @@ import {
   ApiError,
   flashcardSetsApi,
   flashcardsApi,
+  studyApi,
 } from "@/lib/api";
 
 describe("flashcardSetsApi", () => {
@@ -225,6 +226,99 @@ describe("flashcardsApi", () => {
         front: "Przód fiszki nie może być pusty",
         back: "Tył fiszki nie może być pusty",
       },
+    } satisfies Partial<ApiError>);
+  });
+});
+
+describe("studyApi", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("starts a study session via GET /api/sets/:setId/study with Bearer token", async () => {
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "test-jwt-token");
+    const mockSession = {
+      setId: 4,
+      setName: "Angielski B2",
+      totalFlashcards: 2,
+      flashcards: [
+        {
+          id: 10,
+          front: "to give up",
+          back: "poddać się",
+          currentIndex: 1,
+          totalFlashcards: 2,
+        },
+        {
+          id: 11,
+          front: "to look up",
+          back: "wyszukać",
+          currentIndex: 2,
+          totalFlashcards: 2,
+        },
+      ],
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(mockSession), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const result = await studyApi.startStudy(4);
+
+    expect(result).toEqual(mockSession);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/sets/4/study`);
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer test-jwt-token");
+    expect(headers.get("Accept")).toBe("application/json");
+  });
+
+  it("fetches a single study flashcard via GET /api/sets/:setId/study/:index", async () => {
+    localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "test-jwt-token");
+    const mockCard = {
+      id: 11,
+      front: "to look up",
+      back: "wyszukać",
+      currentIndex: 2,
+      totalFlashcards: 2,
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify(mockCard), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    const result = await studyApi.getFlashcard(4, 1);
+
+    expect(result).toEqual(mockCard);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe(`${API_BASE_URL}/api/sets/4/study/1`);
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBe("Bearer test-jwt-token");
+  });
+
+  it("propagates ApiError when study set is not found", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({ message: "Flashcard set not found" }),
+        {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        }
+      )
+    );
+
+    await expect(studyApi.startStudy(999)).rejects.toMatchObject({
+      name: "ApiError",
+      status: 404,
+      message: "Flashcard set not found",
     } satisfies Partial<ApiError>);
   });
 });
