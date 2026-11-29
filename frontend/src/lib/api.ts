@@ -5,6 +5,14 @@ import type {
   RegisterPayload,
   RegisterResponse,
 } from "@/types/auth";
+import type {
+  Flashcard,
+  FlashcardPayload,
+} from "@/types/flashcard";
+import type {
+  FlashcardSet,
+  FlashcardSetPayload,
+} from "@/types/flashcardSet";
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8080"
@@ -33,11 +41,38 @@ export class ApiError extends Error {
   }
 }
 
+interface RawErrorBody {
+  message?: string;
+  errors?:
+    | Record<string, string>
+    | Array<{ field?: string; defaultMessage?: string }>;
+}
+
 async function parseErrorBody(response: Response): Promise<ApiErrorBody> {
   try {
     const contentType = response.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
-      return (await response.json()) as ApiErrorBody;
+      const raw = (await response.json()) as RawErrorBody;
+      let fieldErrors: Record<string, string> | undefined;
+
+      if (Array.isArray(raw.errors)) {
+        const mapped: Record<string, string> = {};
+        for (const item of raw.errors) {
+          if (item.field && item.defaultMessage) {
+            mapped[item.field] = item.defaultMessage;
+          }
+        }
+        if (Object.keys(mapped).length > 0) {
+          fieldErrors = mapped;
+        }
+      } else if (raw.errors && typeof raw.errors === "object") {
+        fieldErrors = raw.errors;
+      }
+
+      return {
+        message: raw.message,
+        errors: fieldErrors,
+      };
     }
     const text = await response.text();
     return text ? { message: text } : {};
@@ -105,6 +140,70 @@ export const authApi = {
     return apiRequest<LoginResponse>("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
+    });
+  },
+};
+
+export const flashcardSetsApi = {
+  getAll(): Promise<FlashcardSet[]> {
+    return apiRequest<FlashcardSet[]>("/api/sets");
+  },
+
+  getById(id: number): Promise<FlashcardSet> {
+    return apiRequest<FlashcardSet>(`/api/sets/${id}`);
+  },
+
+  create(payload: FlashcardSetPayload): Promise<FlashcardSet> {
+    return apiRequest<FlashcardSet>("/api/sets", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(id: number, payload: FlashcardSetPayload): Promise<FlashcardSet> {
+    return apiRequest<FlashcardSet>(`/api/sets/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  delete(id: number): Promise<void> {
+    return apiRequest<void>(`/api/sets/${id}`, {
+      method: "DELETE",
+    });
+  },
+};
+
+export const flashcardsApi = {
+  getAll(setId: number): Promise<Flashcard[]> {
+    return apiRequest<Flashcard[]>(`/api/sets/${setId}/flashcards`);
+  },
+
+  getById(setId: number, flashcardId: number): Promise<Flashcard> {
+    return apiRequest<Flashcard>(`/api/sets/${setId}/flashcards/${flashcardId}`);
+  },
+
+  create(setId: number, payload: FlashcardPayload): Promise<Flashcard> {
+    return apiRequest<Flashcard>(`/api/sets/${setId}/flashcards`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(
+    setId: number,
+    flashcardId: number,
+    payload: FlashcardPayload
+  ): Promise<Flashcard> {
+    return apiRequest<Flashcard>(`/api/sets/${setId}/flashcards/${flashcardId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  delete(setId: number, flashcardId: number): Promise<void> {
+    return apiRequest<void>(`/api/sets/${setId}/flashcards/${flashcardId}`, {
+      method: "DELETE",
     });
   },
 };
