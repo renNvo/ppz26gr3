@@ -1,3 +1,8 @@
+import type { FlashcardSetPayload } from "@/types/flashcardSet";
+
+export const FLASHCARD_SET_NAME_MAX_LENGTH = 255;
+export const FLASHCARD_SET_DESCRIPTION_MAX_LENGTH = 1000;
+
 export interface RegisterFormValues {
   username: string;
   password: string;
@@ -54,4 +59,43 @@ export function validateLoginForm(values: LoginFormValues): LoginFieldErrors {
   }
 
   return errors;
+}
+
+export interface FlashcardSetFormValues {
+  name: string;
+  description: string;
+}
+
+export type FlashcardSetFieldErrors = Partial<
+  Record<keyof FlashcardSetFormValues, string>
+>;
+
+export function validateFlashcardSetForm(
+  values: FlashcardSetFormValues
+): FlashcardSetFieldErrors {
+  const errors: FlashcardSetFieldErrors = {};
+
+  const trimmedName = values.name.trim();
+  if (!trimmedName) {
+    errors.name = "Nazwa zestawu nie może być pusta.";
+  } else if (trimmedName.length > FLASHCARD_SET_NAME_MAX_LENGTH) {
+    errors.name = `Nazwa zestawu może mieć maksymalnie ${FLASHCARD_SET_NAME_MAX_LENGTH} znaków.`;
+  }
+
+  const trimmedDescription = values.description.trim();
+  if (trimmedDescription.length > FLASHCARD_SET_DESCRIPTION_MAX_LENGTH) {
+    errors.description = `Opis zestawu może mieć maksymalnie ${FLASHCARD_SET_DESCRIPTION_MAX_LENGTH} znaków.`;
+  }
+
+  return errors;
+}
+
+export function normalizeFlashcardSetPayload(
+  values: FlashcardSetFormValues
+): FlashcardSetPayload {
+  const trimmedDescription = values.description.trim();
+  return {
+    name: values.name.trim(),
+    description: trimmedDescription || null,
+  };
 }
