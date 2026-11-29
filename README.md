@@ -39,8 +39,3 @@ Aplikacja webowa wspomagająca naukę poprzez tworzenie zestawów fiszek, samodz
 
 Aby uruchomić projekt lokalnie, upewnij się, że masz zainstalowane: **Java 21**, **Node.js (v18+)**, **Maven** oraz **PostgreSQL**.
 
-### 1. Baza danych (PostgreSQL)
-1. Uruchom serwer PostgreSQL na domyślnym porcie `5432`.
-2. Utwórz bazę danych o nazwie `memora` (np. w pgAdminie lub terminalu):
-   ```sql
-   CREATE DATABASE memora;
