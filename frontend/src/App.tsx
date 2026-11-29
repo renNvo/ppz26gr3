@@ -8,6 +8,7 @@ import { DashboardPage } from "@/pages/DashboardPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { SetDetailPage } from "@/pages/SetDetailPage";
+import { StudyPage } from "@/pages/StudyPage";
 
 export function App() {
   return (
@@ -24,6 +25,7 @@ export function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/sets" element={<DashboardPage />} />
               <Route path="/sets/:setId" element={<SetDetailPage />} />
+              <Route path="/sets/:setId/study" element={<StudyPage />} />
             </Route>
 
             <Route path="/" element={<Navigate to="/dashboard" replace />} />

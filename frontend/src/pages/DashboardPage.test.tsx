@@ -259,7 +259,7 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("Geografia")).toBeInTheDocument();
   });
 
-  it("renders links to open each flashcard set", async () => {
+  it("renders links to open and study each flashcard set", async () => {
     mockedApi.getAll.mockResolvedValue([
       { id: 1, name: "Angielski B2", description: "Słówka" },
       { id: 2, name: "Biologia", description: null },
@@ -274,6 +274,13 @@ describe("DashboardPage", () => {
     expect(
       screen.getByRole("link", { name: "Otwórz zestaw Biologia" })
     ).toHaveAttribute("href", "/sets/2");
+
+    expect(
+      screen.getByRole("link", { name: "Rozpocznij naukę zestawu Angielski B2" })
+    ).toHaveAttribute("href", "/sets/1/study");
+    expect(
+      screen.getByRole("link", { name: "Rozpocznij naukę zestawu Biologia" })
+    ).toHaveAttribute("href", "/sets/2/study");
   });
 
   it("opens add flashcard dialog from dashboard, validates empty fields, and assigns flashcard to selected set", async () => {

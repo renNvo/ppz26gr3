@@ -13,6 +13,7 @@ import type {
   FlashcardSet,
   FlashcardSetPayload,
 } from "@/types/flashcardSet";
+import type { StudyFlashcard, StudySession } from "@/types/study";
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8080"
@@ -205,5 +206,15 @@ export const flashcardsApi = {
     return apiRequest<void>(`/api/sets/${setId}/flashcards/${flashcardId}`, {
       method: "DELETE",
     });
+  },
+};
+
+export const studyApi = {
+  startStudy(setId: number): Promise<StudySession> {
+    return apiRequest<StudySession>(`/api/sets/${setId}/study`);
+  },
+
+  getFlashcard(setId: number, index: number): Promise<StudyFlashcard> {
+    return apiRequest<StudyFlashcard>(`/api/sets/${setId}/study/${index}`);
   },
 };

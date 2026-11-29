@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   ArrowLeft,
+  GraduationCap,
   Layers,
   LogIn,
   PlusCircle,
@@ -316,12 +317,33 @@ export function SetDetailPage() {
                 )}
               </div>
 
-              <Button asChild variant="outline" size="sm">
-                <Link to="/dashboard">
-                  <ArrowLeft className="size-4" />
-                  <span>Wróć do zestawów</span>
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {flashcards.length > 0 ? (
+                  <Button asChild size="sm">
+                    <Link to={`/sets/${currentSet.id}/study`}>
+                      <GraduationCap className="size-4" />
+                      <span>Rozpocznij naukę</span>
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled
+                    title="Dodaj przynajmniej jedną fiszkę, aby rozpocząć naukę"
+                  >
+                    <GraduationCap className="size-4" />
+                    <span>Rozpocznij naukę</span>
+                  </Button>
+                )}
+
+                <Button asChild variant="outline" size="sm">
+                  <Link to="/dashboard">
+                    <ArrowLeft className="size-4" />
+                    <span>Wróć do zestawów</span>
+                  </Link>
+                </Button>
+              </div>
             </div>
 
             <Card>
