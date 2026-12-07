@@ -204,10 +204,15 @@ export function SetDetailPage() {
                     <span>Rozpocznij naukę</span>
                   </Link>
                 ) : (
-                  <Button size="sm" disabled title="Dodaj co najmniej 1 fiszkę">
-                    <GraduationCap className="size-4" />
-                    <span>Rozpocznij naukę</span>
-                  </Button>
+                  <span
+                    className="inline-flex"
+                    title="Dodaj co najmniej 1 fiszkę"
+                  >
+                    <Button size="sm" disabled>
+                      <GraduationCap className="size-4" />
+                      <span>Rozpocznij naukę</span>
+                    </Button>
+                  </span>
                 )}
 
                 {flashcards.length >= 4 ? (
@@ -219,15 +224,15 @@ export function SetDetailPage() {
                     <span>Rozpocznij quiz</span>
                   </Link>
                 ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    disabled
+                  <span
+                    className="inline-flex"
                     title="Quiz wymaga co najmniej 4 fiszek w zestawie"
                   >
-                    <CircleHelp className="size-4" />
-                    <span>Rozpocznij quiz</span>
-                  </Button>
+                    <Button variant="secondary" size="sm" disabled>
+                      <CircleHelp className="size-4" />
+                      <span>Rozpocznij quiz</span>
+                    </Button>
+                  </span>
                 )}
               </div>
             </div>

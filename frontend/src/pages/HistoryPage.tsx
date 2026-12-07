@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, History } from "lucide-react";
-import { Link } from "react-router-dom";
-import { ApiError, quizApi } from "@/api";
+import { Link, useNavigate } from "react-router-dom";
+import { ApiError, clearAuth, isSessionExpiredError, quizApi } from "@/api";
 import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -38,15 +38,18 @@ function getScoreVariant(scorePercent: number) {
 }
 
 export function HistoryPage() {
+  const navigate = useNavigate();
   const [history, setHistory] = useState<QuizHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [needsReauth, setNeedsReauth] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
     setError(null);
+    setNeedsReauth(false);
 
     quizApi
       .getHistory()
@@ -55,11 +58,16 @@ export function HistoryPage() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : "Nie udało się pobrać historii wyników."
-          );
+          if (isSessionExpiredError(err)) {
+            setNeedsReauth(true);
+            setError("Sesja wygasła. Zaloguj się ponownie.");
+          } else {
+            setError(
+              err instanceof ApiError
+                ? err.message
+                : "Nie udało się pobrać historii wyników."
+            );
+          }
         }
       })
       .finally(() => {
@@ -109,13 +117,27 @@ export function HistoryPage() {
           <Card>
             <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm text-destructive">{error}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setReloadKey((n) => n + 1)}
-              >
-                Spróbuj ponownie
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReloadKey((n) => n + 1)}
+                >
+                  Spróbuj ponownie
+                </Button>
+                {needsReauth && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      clearAuth();
+                      navigate("/login", { replace: true });
+                    }}
+                  >
+                    Zaloguj się ponownie
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
         ) : history.length === 0 ? (

@@ -50,6 +50,15 @@ export class ApiError extends Error {
   }
 }
 
+export function isSessionExpiredError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.status === 401 ||
+      err.status === 403 ||
+      (err.status === 404 && /user not found/i.test(err.message)))
+  );
+}
+
 async function parseErrorMessage(response: Response): Promise<string> {
   try {
     const contentType = response.headers.get("content-type") || "";

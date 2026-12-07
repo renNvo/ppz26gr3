@@ -8,7 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { ApiError, clearAuth, setsApi } from "@/api";
+import { ApiError, clearAuth, isSessionExpiredError, setsApi } from "@/api";
 import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -47,17 +47,11 @@ export function DashboardPage() {
       const data = await setsApi.getAll();
       setSets(data);
     } catch (err) {
-      if (err instanceof ApiError) {
-        const unauthorized =
-          err.status === 401 ||
-          err.status === 403 ||
-          (err.status === 404 && /user not found/i.test(err.message));
-        setNeedsReauth(unauthorized);
-        setError(
-          unauthorized
-            ? "Sesja wygasła. Zaloguj się ponownie."
-            : err.message
-        );
+      if (isSessionExpiredError(err)) {
+        setNeedsReauth(true);
+        setError("Sesja wygasła. Zaloguj się ponownie.");
+      } else if (err instanceof ApiError) {
+        setError(err.message);
       } else {
         setError("Nie udało się pobrać zestawów.");
       }

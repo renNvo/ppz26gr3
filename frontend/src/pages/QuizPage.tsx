@@ -8,8 +8,8 @@ import {
   Trophy,
   XCircle,
 } from "lucide-react";
-import { Link, useParams } from "react-router-dom";
-import { ApiError, quizApi, setsApi } from "@/api";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ApiError, clearAuth, isSessionExpiredError, quizApi, setsApi } from "@/api";
 import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -22,11 +22,36 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import type { QuizQuestion, QuizResult } from "@/types";
+import type { QuizQuestion, QuizResult, QuizStepResponse } from "@/types";
 
 const OPTION_LETTERS = ["A", "B", "C", "D"];
 
+let pendingQuizStart: {
+  key: string;
+  promise: Promise<QuizStepResponse>;
+  createdAt: number;
+} | null = null;
+
+function startQuizOnce(setId: number, attemptKey: number): Promise<QuizStepResponse> {
+  const key = `${setId}:${attemptKey}`;
+  const now = Date.now();
+  if (pendingQuizStart && pendingQuizStart.key === key && now - pendingQuizStart.createdAt < 300) {
+    return pendingQuizStart.promise;
+  }
+
+  const promise = quizApi.startQuiz(setId).catch((err) => {
+    if (pendingQuizStart?.promise === promise) {
+      pendingQuizStart = null;
+    }
+    throw err;
+  });
+
+  pendingQuizStart = { key, promise, createdAt: now };
+  return promise;
+}
+
 export function QuizPage() {
+  const navigate = useNavigate();
   const { setId } = useParams<{ setId: string }>();
   const numericSetId = Number(setId);
 
@@ -40,6 +65,7 @@ export function QuizPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [tooFewCards, setTooFewCards] = useState(false);
+  const [needsReauth, setNeedsReauth] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -55,12 +81,13 @@ export function QuizPage() {
     setError(null);
     setSubmitError(null);
     setTooFewCards(false);
+    setNeedsReauth(false);
     setSelectedOptionId(null);
     setResult(null);
     setQuestion(null);
 
     Promise.all([
-      quizApi.startQuiz(numericSetId),
+      startQuizOnce(numericSetId, attemptKey),
       setsApi.getById(numericSetId).catch(() => null),
     ])
       .then(([step, setInfo]) => {
@@ -78,7 +105,16 @@ export function QuizPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 400) {
+        if (isSessionExpiredError(err)) {
+          setNeedsReauth(true);
+          setError("Sesja wygasła. Zaloguj się ponownie.");
+          return;
+        }
+        if (
+          err instanceof ApiError &&
+          err.status === 400 &&
+          /at least 4|4 flashcards|4 fiszek/i.test(err.message)
+        ) {
           setTooFewCards(true);
           return;
         }
@@ -125,11 +161,16 @@ export function QuizPage() {
         setSelectedOptionId(null);
       }
     } catch (err) {
-      setSubmitError(
-        err instanceof ApiError
-          ? err.message
-          : "Nie udało się zapisać odpowiedzi."
-      );
+      if (isSessionExpiredError(err)) {
+        setNeedsReauth(true);
+        setSubmitError("Sesja wygasła. Zaloguj się ponownie.");
+      } else {
+        setSubmitError(
+          err instanceof ApiError
+            ? err.message
+            : "Nie udało się zapisać odpowiedzi."
+        );
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -184,6 +225,18 @@ export function QuizPage() {
                 >
                   Spróbuj ponownie
                 </Button>
+                {needsReauth && (
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      clearAuth();
+                      navigate("/login", { replace: true });
+                    }}
+                  >
+                    Zaloguj się ponownie
+                  </Button>
+                )}
                 <Link
                   to="/dashboard"
                   className={buttonClasses({ variant: "ghost", size: "sm" })}
@@ -280,7 +333,7 @@ export function QuizPage() {
                     className="space-y-2 rounded-lg border p-4"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="font-medium">
+                      <p className="whitespace-pre-wrap font-medium">
                         {index + 1}. {item.question}
                       </p>
                       <Badge variant={item.correct ? "default" : "destructive"}>
@@ -301,8 +354,8 @@ export function QuizPage() {
                         <span
                           className={
                             item.correct
-                              ? "font-medium"
-                              : "font-medium text-destructive"
+                              ? "whitespace-pre-wrap font-medium"
+                              : "whitespace-pre-wrap font-medium text-destructive"
                           }
                         >
                           {item.selectedAnswer}
@@ -312,7 +365,9 @@ export function QuizPage() {
                         <span className="text-muted-foreground">
                           Poprawna odpowiedź:{" "}
                         </span>
-                        <span className="font-medium">{item.correctAnswer}</span>
+                        <span className="whitespace-pre-wrap font-medium">
+                          {item.correctAnswer}
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -352,8 +407,21 @@ export function QuizPage() {
             </div>
 
             {submitError && (
-              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-                {submitError}
+              <div className="flex flex-col gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive sm:flex-row sm:items-center sm:justify-between">
+                <span>{submitError}</span>
+                {needsReauth && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => {
+                      clearAuth();
+                      navigate("/login", { replace: true });
+                    }}
+                  >
+                    Zaloguj się ponownie
+                  </Button>
+                )}
               </div>
             )}
 
@@ -362,7 +430,9 @@ export function QuizPage() {
                 <Badge variant="secondary">
                   Pytanie {question.questionNumber} z {question.totalQuestions}
                 </Badge>
-                <CardTitle className="pt-2 text-xl">{question.question}</CardTitle>
+                <CardTitle className="whitespace-pre-wrap pt-2 text-xl">
+                  {question.question}
+                </CardTitle>
                 <CardDescription>
                   Wybierz jedną poprawną odpowiedź.
                 </CardDescription>
@@ -375,7 +445,7 @@ export function QuizPage() {
 
                   return (
                     <label
-                      key={option.id}
+                      key={`${question.questionNumber}-${option.id}`}
                       className={cn(
                         "flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors hover:bg-accent/50",
                         isSelected && "border-primary bg-primary/5 ring-1 ring-primary"
@@ -396,7 +466,9 @@ export function QuizPage() {
                       <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted-foreground">
                         {letter}
                       </span>
-                      <span className="text-base">{option.text}</span>
+                      <span className="whitespace-pre-wrap text-base">
+                        {option.text}
+                      </span>
                     </label>
                   );
                 })}
