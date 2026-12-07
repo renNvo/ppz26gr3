@@ -1,485 +1,405 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
-  AlertCircle,
   ArrowLeft,
+  CircleHelp,
   GraduationCap,
-  Layers,
-  LogIn,
-  PlusCircle,
-  RefreshCw,
-  Search,
-  X,
+  Pencil,
+  Plus,
+  Trash2,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { toast } from "sonner";
-import { DeleteFlashcardDialog } from "@/components/flashcards/DeleteFlashcardDialog";
-import { FlashcardForm } from "@/components/flashcards/FlashcardForm";
-import { FlashcardFormDialog } from "@/components/flashcards/FlashcardFormDialog";
-import { FlashcardItemCard } from "@/components/flashcards/FlashcardItemCard";
-import { FlashcardListSkeleton } from "@/components/flashcards/FlashcardListSkeleton";
-import { Navbar } from "@/components/layout/Navbar";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Link, useParams } from "react-router-dom";
+import { ApiError, flashcardsApi, setsApi } from "@/api";
+import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { useAuth } from "@/context/AuthContext";
-import { ApiError, flashcardSetsApi, flashcardsApi } from "@/lib/api";
-import type { Flashcard, FlashcardPayload } from "@/types/flashcard";
-import type { FlashcardSet } from "@/types/flashcardSet";
-
-interface LoadErrorState {
-  message: string;
-  requiresReauth: boolean;
-  isNotFound: boolean;
-}
-
-function getSetLoadErrorState(error: unknown): LoadErrorState {
-  if (error instanceof ApiError) {
-    const isUserNotFound =
-      error.status === 404 && /user not found/i.test(error.message);
-    const requiresReauth =
-      error.status === 401 || error.status === 403 || isUserNotFound;
-    const isNotFound = error.status === 404 && !isUserNotFound;
-
-    if (requiresReauth) {
-      return {
-        message:
-          "Twoja sesja wygasła lub konto nie zostało znalezione. Zaloguj się ponownie.",
-        requiresReauth: true,
-        isNotFound: false,
-      };
-    }
-
-    if (isNotFound) {
-      return {
-        message:
-          "Nie znaleziono wybranego zestawu fiszek lub nie masz do niego dostępu.",
-        requiresReauth: false,
-        isNotFound: true,
-      };
-    }
-
-    return {
-      message: error.message,
-      requiresReauth: false,
-      isNotFound: false,
-    };
-  }
-
-  return {
-    message: "Nie udało się pobrać danych zestawu fiszek.",
-    requiresReauth: false,
-    isNotFound: false,
-  };
-}
+import { Textarea } from "@/components/ui/input";
+import type { Flashcard, FlashcardSet } from "@/types";
 
 export function SetDetailPage() {
-  const { setId: setIdParam } = useParams<{ setId: string }>();
-  const { logout } = useAuth();
-  const navigate = useNavigate();
-
-  const numericSetId = useMemo(() => {
-    if (!setIdParam || !/^\d+$/.test(setIdParam)) {
-      return null;
-    }
-    const parsed = Number(setIdParam);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-  }, [setIdParam]);
+  const { setId } = useParams<{ setId: string }>();
+  const numericSetId = Number(setId);
 
   const [currentSet, setCurrentSet] = useState<FlashcardSet | null>(null);
-  const [availableSets, setAvailableSets] = useState<FlashcardSet[]>([]);
   const [flashcards, setFlashcards] = useState<Flashcard[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
-  const [editingFlashcard, setEditingFlashcard] = useState<Flashcard | null>(
-    null
-  );
-  const [deletingFlashcard, setDeletingFlashcard] = useState<Flashcard | null>(
-    null
-  );
+  const [front, setFront] = useState("");
+  const [back, setBack] = useState("");
+  const [addError, setAddError] = useState<string | null>(null);
+  const [isAdding, setIsAdding] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    if (numericSetId === null) {
-      setIsLoading(false);
-      setLoadError({
-        message: "Nieprawidłowy identyfikator zestawu fiszek.",
-        requiresReauth: false,
-        isNotFound: true,
-      });
-      return;
-    }
-
-    setIsLoading(true);
-    setLoadError(null);
-
-    try {
-      const [loadedSet, loadedFlashcards, allSets] = await Promise.all([
-        flashcardSetsApi.getById(numericSetId),
-        flashcardsApi.getAll(numericSetId),
-        flashcardSetsApi.getAll().catch(() => null),
-      ]);
-
-      setCurrentSet(loadedSet);
-      setFlashcards(loadedFlashcards);
-
-      if (allSets && allSets.length > 0) {
-        const hasCurrent = allSets.some((item) => item.id === loadedSet.id);
-        setAvailableSets(hasCurrent ? allSets : [loadedSet, ...allSets]);
-      } else {
-        setAvailableSets([loadedSet]);
-      }
-    } catch (error) {
-      setLoadError(getSetLoadErrorState(error));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [numericSetId]);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editFront, setEditFront] = useState("");
+  const [editBack, setEditBack] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
 
   useEffect(() => {
-    void fetchData();
-  }, [fetchData]);
-
-  const indexedFlashcards = useMemo(() => {
-    const withPosition = flashcards.map((card, index) => ({
-      card,
-      position: index,
-    }));
-
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-    if (!normalizedQuery) {
-      return withPosition;
-    }
-
-    return withPosition.filter(
-      ({ card }) =>
-        card.front.toLowerCase().includes(normalizedQuery) ||
-        card.back.toLowerCase().includes(normalizedQuery)
-    );
-  }, [flashcards, searchQuery]);
-
-  function handleReauth() {
-    logout();
-    navigate("/login", { replace: true });
-  }
-
-  async function handleCreateFlashcard(
-    targetSetId: number,
-    payload: FlashcardPayload
-  ) {
-    const created = await flashcardsApi.create(targetSetId, payload);
-
-    if (targetSetId === numericSetId) {
-      setFlashcards((prev) => [...prev, created]);
-      toast.success("Dodano nową fiszkę do zestawu.");
+    if (!Number.isInteger(numericSetId) || numericSetId <= 0) {
+      setError("Nieprawidłowy identyfikator zestawu.");
+      setIsLoading(false);
       return;
     }
 
-    const targetSetName =
-      availableSets.find((item) => item.id === targetSetId)?.name ??
-      "wybranego zestawu";
-    toast.success(`Dodano fiszkę do zestawu „${targetSetName}”.`);
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
+
+    Promise.all([
+      setsApi.getById(numericSetId),
+      flashcardsApi.getAll(numericSetId),
+    ])
+      .then(([loadedSet, loadedCards]) => {
+        if (cancelled) return;
+        setCurrentSet(loadedSet);
+        setFlashcards(loadedCards);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Nie udało się pobrać danych zestawu."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [numericSetId]);
+
+  async function handleAddFlashcard(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAddError(null);
+
+    const trimmedFront = front.trim();
+    const trimmedBack = back.trim();
+    if (!trimmedFront || !trimmedBack) {
+      setAddError("Przód oraz tył fiszki nie mogą być puste.");
+      return;
+    }
+
+    setIsAdding(true);
+    try {
+      const created = await flashcardsApi.create(numericSetId, {
+        front: trimmedFront,
+        back: trimmedBack,
+      });
+      setFlashcards((prev) => [...prev, created]);
+      setFront("");
+      setBack("");
+    } catch (err) {
+      setAddError(
+        err instanceof ApiError ? err.message : "Nie udało się dodać fiszki."
+      );
+    } finally {
+      setIsAdding(false);
+    }
   }
 
-  async function handleEditFlashcard(
-    _setId: number,
-    payload: FlashcardPayload
-  ) {
-    if (!editingFlashcard || numericSetId === null) return;
-
-    const updated = await flashcardsApi.update(
-      numericSetId,
-      editingFlashcard.id,
-      payload
-    );
-    setFlashcards((prev) =>
-      prev.map((item) => (item.id === updated.id ? updated : item))
-    );
-    toast.success("Zaktualizowano fiszkę.");
+  function startEditing(card: Flashcard) {
+    setEditingId(card.id);
+    setEditFront(card.front);
+    setEditBack(card.back);
+    setEditError(null);
   }
 
-  async function handleDeleteConfirm(flashcard: Flashcard) {
-    if (numericSetId === null) return;
+  async function handleSaveEdit(flashcardId: number) {
+    const trimmedFront = editFront.trim();
+    const trimmedBack = editBack.trim();
+    if (!trimmedFront || !trimmedBack) {
+      setEditError("Przód oraz tył fiszki nie mogą być puste.");
+      return;
+    }
 
-    await flashcardsApi.delete(numericSetId, flashcard.id);
-    setFlashcards((prev) => prev.filter((item) => item.id !== flashcard.id));
-    toast.success("Usunięto fiszkę.");
+    try {
+      const updated = await flashcardsApi.update(numericSetId, flashcardId, {
+        front: trimmedFront,
+        back: trimmedBack,
+      });
+      setFlashcards((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item))
+      );
+      setEditingId(null);
+    } catch (err) {
+      setEditError(
+        err instanceof ApiError
+          ? err.message
+          : "Nie udało się zapisać zmian fiszki."
+      );
+    }
+  }
+
+  async function handleDeleteFlashcard(flashcardId: number) {
+    if (!window.confirm("Czy na pewno chcesz usunąć tę fiszkę?")) {
+      return;
+    }
+
+    try {
+      await flashcardsApi.delete(numericSetId, flashcardId);
+      setFlashcards((prev) => prev.filter((item) => item.id !== flashcardId));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Nie udało się usunąć fiszki."
+      );
+    }
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background">
       <Navbar />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        <Breadcrumb className="mb-6">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link to="/dashboard">Moje zestawy</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>
-                {currentSet?.name ?? "Szczegóły zestawu"}
-              </BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+        <Link
+          to="/dashboard"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          <span>Wróć do zestawów</span>
+        </Link>
 
         {isLoading ? (
-          <div className="space-y-8">
-            <div className="space-y-2">
-              <div className="h-8 w-56 animate-pulse rounded-md bg-muted" />
-              <div className="h-4 w-80 animate-pulse rounded-md bg-muted" />
-            </div>
-            <FlashcardListSkeleton />
-          </div>
-        ) : loadError || !currentSet ? (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertTitle>Nie udało się załadować zestawu</AlertTitle>
-            <AlertDescription className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <span>
-                {loadError?.message ?? "Nie udało się pobrać danych zestawu."}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <Button asChild variant="outline" size="sm">
-                  <Link to="/dashboard">
-                    <ArrowLeft className="size-4" />
-                    <span>Wróć do zestawów</span>
-                  </Link>
-                </Button>
-                {!loadError?.isNotFound && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void fetchData()}
-                  >
-                    <RefreshCw className="size-4" />
-                    <span>Spróbuj ponownie</span>
-                  </Button>
-                )}
-                {loadError?.requiresReauth && (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    onClick={handleReauth}
-                  >
-                    <LogIn className="size-4" />
-                    <span>Zaloguj się ponownie</span>
-                  </Button>
-                )}
-              </div>
-            </AlertDescription>
-          </Alert>
+          <p className="text-sm text-muted-foreground">Ładowanie zestawu...</p>
+        ) : error || !currentSet ? (
+          <Card>
+            <CardContent>
+              <p className="text-sm text-destructive">
+                {error ?? "Nie znaleziono zestawu."}
+              </p>
+            </CardContent>
+          </Card>
         ) : (
-          <div className="space-y-8">
+          <>
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2.5">
+                  <h1 className="text-2xl font-bold tracking-tight">
                     {currentSet.name}
                   </h1>
-                  <Badge
-                    variant="secondary"
-                    aria-label={`Liczba fiszek: ${flashcards.length}`}
-                  >
-                    {flashcards.length}
-                  </Badge>
+                  <Badge variant="secondary">{flashcards.length} fiszek</Badge>
                 </div>
-                {currentSet.description ? (
-                  <p className="max-w-2xl text-sm text-muted-foreground">
-                    {currentSet.description}
-                  </p>
-                ) : (
-                  <p className="text-sm italic text-muted-foreground/70">
-                    Brak opisu zestawu
-                  </p>
-                )}
+                <p className="text-sm text-muted-foreground">
+                  {currentSet.description || "Brak opisu zestawu"}
+                </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap gap-2">
                 {flashcards.length > 0 ? (
-                  <Button asChild size="sm">
-                    <Link to={`/sets/${currentSet.id}/study`}>
-                      <GraduationCap className="size-4" />
-                      <span>Rozpocznij naukę</span>
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled
-                    title="Dodaj przynajmniej jedną fiszkę, aby rozpocząć naukę"
+                  <Link
+                    to={`/sets/${currentSet.id}/study`}
+                    className={buttonClasses({ size: "sm" })}
                   >
+                    <GraduationCap className="size-4" />
+                    <span>Rozpocznij naukę</span>
+                  </Link>
+                ) : (
+                  <Button size="sm" disabled title="Dodaj co najmniej 1 fiszkę">
                     <GraduationCap className="size-4" />
                     <span>Rozpocznij naukę</span>
                   </Button>
                 )}
 
-                <Button asChild variant="outline" size="sm">
-                  <Link to="/dashboard">
-                    <ArrowLeft className="size-4" />
-                    <span>Wróć do zestawów</span>
+                {flashcards.length >= 4 ? (
+                  <Link
+                    to={`/sets/${currentSet.id}/quiz`}
+                    className={buttonClasses({ variant: "secondary", size: "sm" })}
+                  >
+                    <CircleHelp className="size-4" />
+                    <span>Rozpocznij quiz</span>
                   </Link>
-                </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled
+                    title="Quiz wymaga co najmniej 4 fiszek w zestawie"
+                  >
+                    <CircleHelp className="size-4" />
+                    <span>Rozpocznij quiz</span>
+                  </Button>
+                )}
               </div>
             </div>
 
             <Card>
               <CardHeader>
-                <div className="flex items-center gap-2">
-                  <PlusCircle className="size-5 text-primary" />
-                  <CardTitle>Dodaj fiszkę</CardTitle>
-                </div>
+                <CardTitle>Dodaj nową fiszkę</CardTitle>
                 <CardDescription>
-                  Wpisz treść przodu i tyłu fiszki oraz wybierz zestaw, do
-                  którego ma zostać przypisana.
+                  Aby uruchomić quiz, zestaw musi zawierać co najmniej 4 fiszki.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <FlashcardForm
-                  sets={availableSets}
-                  defaultSetId={currentSet.id}
-                  showSetSelector
-                  layout="two-column"
-                  submitLabel="Dodaj fiszkę"
-                  resetOnSuccess
-                  onSubmit={handleCreateFlashcard}
-                />
+                <form onSubmit={handleAddFlashcard} className="space-y-4">
+                  {addError && (
+                    <p className="text-sm font-medium text-destructive">
+                      {addError}
+                    </p>
+                  )}
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="card-front" className="text-sm font-medium">
+                        Przód fiszki (pytanie)
+                      </label>
+                      <Textarea
+                        id="card-front"
+                        rows={3}
+                        value={front}
+                        onChange={(e) => setFront(e.target.value)}
+                        placeholder="np. apple"
+                        disabled={isAdding}
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="card-back" className="text-sm font-medium">
+                        Tył fiszki (odpowiedź)
+                      </label>
+                      <Textarea
+                        id="card-back"
+                        rows={3}
+                        value={back}
+                        onChange={(e) => setBack(e.target.value)}
+                        placeholder="np. jabłko"
+                        disabled={isAdding}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button type="submit" disabled={isAdding}>
+                      <Plus className="size-4" />
+                      <span>{isAdding ? "Dodawanie..." : "Dodaj fiszkę"}</span>
+                    </Button>
+                  </div>
+                </form>
               </CardContent>
             </Card>
 
-            <section aria-labelledby="flashcards-heading" className="space-y-4">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <h2
-                  id="flashcards-heading"
-                  className="text-lg font-semibold tracking-tight"
-                >
-                  Lista fiszek
-                </h2>
-
-                {flashcards.length > 0 && (
-                  <div className="relative w-full sm:max-w-xs">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      type="text"
-                      aria-label="Szukaj fiszek"
-                      placeholder="Szukaj po przodzie lub tyle..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pr-9 pl-9"
-                    />
-                    {searchQuery && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => setSearchQuery("")}
-                        aria-label="Wyczyść wyszukiwanie"
-                        className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                      >
-                        <X className="size-3.5" />
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
+            <section className="space-y-3">
+              <h2 className="text-lg font-semibold">Lista fiszek</h2>
 
               {flashcards.length === 0 ? (
-                <Card className="border-dashed bg-card/60">
-                  <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
-                    <div className="mb-3 flex size-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                      <Layers className="size-6" />
-                    </div>
-                    <h3 className="text-base font-semibold tracking-tight">
-                      Ten zestaw nie ma jeszcze żadnych fiszek
-                    </h3>
-                    <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                      Skorzystaj z formularza powyżej, aby dodać pierwszą fiszkę
-                      do tego zestawu.
+                <Card className="border-dashed text-center">
+                  <CardContent className="py-10">
+                    <p className="text-sm text-muted-foreground">
+                      Ten zestaw nie ma jeszcze żadnych fiszek.
                     </p>
-                  </CardContent>
-                </Card>
-              ) : indexedFlashcards.length === 0 ? (
-                <Card className="border-dashed bg-card/60">
-                  <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
-                    <div className="mb-3 flex size-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                      <Search className="size-6" />
-                    </div>
-                    <h3 className="text-base font-semibold tracking-tight">
-                      Brak pasujących fiszek
-                    </h3>
-                    <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                      Nie znaleziono fiszek pasujących do zapytania „
-                      {searchQuery.trim()}”.
-                    </p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="mt-5"
-                      onClick={() => setSearchQuery("")}
-                    >
-                      Wyczyść wyszukiwanie
-                    </Button>
                   </CardContent>
                 </Card>
               ) : (
                 <div className="grid gap-4">
-                  {indexedFlashcards.map(({ card, position }) => (
-                    <FlashcardItemCard
-                      key={card.id}
-                      flashcard={card}
-                      index={position}
-                      onEdit={setEditingFlashcard}
-                      onDelete={setDeletingFlashcard}
-                    />
+                  {flashcards.map((card, index) => (
+                    <Card key={card.id}>
+                      <CardHeader>
+                        <Badge variant="secondary">#{index + 1}</Badge>
+                      </CardHeader>
+
+                      <CardContent>
+                        {editingId === card.id ? (
+                          <div className="space-y-3">
+                            {editError && (
+                              <p className="text-sm font-medium text-destructive">
+                                {editError}
+                              </p>
+                            )}
+                            <div className="grid gap-4 md:grid-cols-2">
+                              <Textarea
+                                rows={3}
+                                value={editFront}
+                                onChange={(e) => setEditFront(e.target.value)}
+                              />
+                              <Textarea
+                                rows={3}
+                                value={editBack}
+                                onChange={(e) => setEditBack(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid gap-4 sm:grid-cols-2">
+                            <div>
+                              <p className="text-xs font-semibold uppercase text-muted-foreground">
+                                Przód
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap text-sm">
+                                {card.front}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-xs font-semibold uppercase text-muted-foreground">
+                                Tył
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap text-sm">
+                                {card.back}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </CardContent>
+
+                      <CardFooter className="justify-end gap-2 border-t">
+                        {editingId === card.id ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setEditingId(null)}
+                            >
+                              Anuluj
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void handleSaveEdit(card.id)}
+                            >
+                              Zapisz
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => startEditing(card)}
+                            >
+                              <Pencil className="size-3.5" />
+                              <span>Edytuj</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => void handleDeleteFlashcard(card.id)}
+                            >
+                              <Trash2 className="size-3.5" />
+                              <span>Usuń</span>
+                            </Button>
+                          </>
+                        )}
+                      </CardFooter>
+                    </Card>
                   ))}
                 </div>
               )}
             </section>
-          </div>
+          </>
         )}
       </main>
-
-      <FlashcardFormDialog
-        open={Boolean(editingFlashcard)}
-        onOpenChange={(open) => {
-          if (!open) setEditingFlashcard(null);
-        }}
-        mode="edit"
-        initialFlashcard={editingFlashcard}
-        onSubmit={handleEditFlashcard}
-      />
-
-      <DeleteFlashcardDialog
-        flashcard={deletingFlashcard}
-        open={Boolean(deletingFlashcard)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingFlashcard(null);
-        }}
-        onConfirm={handleDeleteConfirm}
-      />
     </div>
   );
 }

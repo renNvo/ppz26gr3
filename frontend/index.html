@@ -3,18 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Memora — Fiszki do nauki</title>
-    <script>
-      (function () {
-        try {
-          var stored = localStorage.getItem("memora-theme");
-          var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          if (stored === "dark" || (stored !== "light" && prefersDark)) {
-            document.documentElement.classList.add("dark");
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <title>Memora — Fiszki i quizy</title>
   </head>
   <body>
     <div id="root"></div>

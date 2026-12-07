@@ -1,333 +1,376 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
-  AlertCircle,
-  Layers,
-  LogIn,
+  CircleHelp,
+  FolderOpen,
+  GraduationCap,
+  Pencil,
   Plus,
-  PlusCircle,
-  RefreshCw,
-  Search,
-  X,
+  Trash2,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-import { toast } from "sonner";
-import { FlashcardFormDialog } from "@/components/flashcards/FlashcardFormDialog";
-import { Navbar } from "@/components/layout/Navbar";
-import { DeleteFlashcardSetDialog } from "@/components/sets/DeleteFlashcardSetDialog";
-import { FlashcardSetCard } from "@/components/sets/FlashcardSetCard";
-import { FlashcardSetFormDialog } from "@/components/sets/FlashcardSetFormDialog";
-import { FlashcardSetListSkeleton } from "@/components/sets/FlashcardSetListSkeleton";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Link, useNavigate } from "react-router-dom";
+import { ApiError, clearAuth, setsApi } from "@/api";
+import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { useAuth } from "@/context/AuthContext";
-import { ApiError, flashcardSetsApi, flashcardsApi } from "@/lib/api";
-import type { FlashcardPayload } from "@/types/flashcard";
-import type { FlashcardSet, FlashcardSetPayload } from "@/types/flashcardSet";
-
-interface LoadErrorState {
-  message: string;
-  requiresReauth: boolean;
-}
-
-function getLoadErrorState(error: unknown): LoadErrorState {
-  if (error instanceof ApiError) {
-    const requiresReauth =
-      error.status === 401 ||
-      error.status === 403 ||
-      (error.status === 404 && /user not found/i.test(error.message));
-
-    return {
-      message: requiresReauth
-        ? "Twoja sesja wygasła lub konto nie zostało znalezione. Zaloguj się ponownie."
-        : error.message,
-      requiresReauth,
-    };
-  }
-
-  return {
-    message: "Nie udało się pobrać listy zestawów fiszek.",
-    requiresReauth: false,
-  };
-}
+import { Button, buttonClasses } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input, Textarea } from "@/components/ui/input";
+import type { FlashcardSet } from "@/types";
 
 export function DashboardPage() {
-  const { logout } = useAuth();
   const navigate = useNavigate();
 
   const [sets, setSets] = useState<FlashcardSet[]>([]);
+  const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [needsReauth, setNeedsReauth] = useState(false);
 
-  const [isFormOpen, setIsFormOpen] = useState(false);
-  const [formMode, setFormMode] = useState<"create" | "edit">("create");
+  const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingSet, setEditingSet] = useState<FlashcardSet | null>(null);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  const [deletingSet, setDeletingSet] = useState<FlashcardSet | null>(null);
-  const [isAddFlashcardOpen, setIsAddFlashcardOpen] = useState(false);
-
-  const fetchSets = useCallback(async () => {
+  async function loadSets() {
     setIsLoading(true);
-    setLoadError(null);
+    setError(null);
+    setNeedsReauth(false);
 
     try {
-      const data = await flashcardSetsApi.getAll();
+      const data = await setsApi.getAll();
       setSets(data);
-    } catch (error) {
-      setLoadError(getLoadErrorState(error));
+    } catch (err) {
+      if (err instanceof ApiError) {
+        const unauthorized =
+          err.status === 401 ||
+          err.status === 403 ||
+          (err.status === 404 && /user not found/i.test(err.message));
+        setNeedsReauth(unauthorized);
+        setError(
+          unauthorized
+            ? "Sesja wygasła. Zaloguj się ponownie."
+            : err.message
+        );
+      } else {
+        setError("Nie udało się pobrać zestawów.");
+      }
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }
 
   useEffect(() => {
-    void fetchSets();
-  }, [fetchSets]);
+    void loadSets();
+  }, []);
 
-  const filteredSets = useMemo(() => {
-    const normalizedQuery = searchQuery.trim().toLowerCase();
-    if (!normalizedQuery) return sets;
-
-    return sets.filter((set) => {
-      const nameMatch = set.name.toLowerCase().includes(normalizedQuery);
-      const descriptionMatch = (set.description ?? "")
-        .toLowerCase()
-        .includes(normalizedQuery);
-      return nameMatch || descriptionMatch;
-    });
-  }, [sets, searchQuery]);
-
-  function openCreateDialog() {
-    setFormMode("create");
+  function openCreateForm() {
     setEditingSet(null);
-    setIsFormOpen(true);
+    setName("");
+    setDescription("");
+    setFormError(null);
+    setIsFormVisible(true);
   }
 
-  function openEditDialog(set: FlashcardSet) {
-    setFormMode("edit");
+  function openEditForm(set: FlashcardSet) {
     setEditingSet(set);
-    setIsFormOpen(true);
+    setName(set.name);
+    setDescription(set.description ?? "");
+    setFormError(null);
+    setIsFormVisible(true);
   }
 
-  function handleReauth() {
-    logout();
-    navigate("/login", { replace: true });
+  function closeForm() {
+    setIsFormVisible(false);
+    setEditingSet(null);
+    setFormError(null);
   }
 
-  async function handleFormSubmit(payload: FlashcardSetPayload) {
-    if (formMode === "edit" && editingSet) {
-      const updated = await flashcardSetsApi.update(editingSet.id, payload);
-      setSets((prev) =>
-        prev.map((item) => (item.id === updated.id ? updated : item))
-      );
-      toast.success(`Zaktualizowano zestaw „${updated.name}”.`);
+  async function handleSaveSet(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFormError(null);
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setFormError("Nazwa zestawu nie może być pusta.");
       return;
     }
 
-    const created = await flashcardSetsApi.create(payload);
-    setSets((prev) => [...prev, created]);
-    toast.success(`Utworzono zestaw „${created.name}”.`);
+    const payload = {
+      name: trimmedName,
+      description: description.trim() || null,
+    };
+
+    setIsSaving(true);
+    try {
+      if (editingSet) {
+        const updated = await setsApi.update(editingSet.id, payload);
+        setSets((prev) =>
+          prev.map((item) => (item.id === updated.id ? updated : item))
+        );
+      } else {
+        const created = await setsApi.create(payload);
+        setSets((prev) => [...prev, created]);
+      }
+      closeForm();
+    } catch (err) {
+      setFormError(
+        err instanceof ApiError ? err.message : "Nie udało się zapisać zestawu."
+      );
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  async function handleDeleteConfirm(set: FlashcardSet) {
-    await flashcardSetsApi.delete(set.id);
-    setSets((prev) => prev.filter((item) => item.id !== set.id));
-    toast.success(`Usunięto zestaw „${set.name}”.`);
+  async function handleDeleteSet(set: FlashcardSet) {
+    if (!window.confirm(`Czy na pewno chcesz usunąć zestaw „${set.name}”?`)) {
+      return;
+    }
+
+    try {
+      await setsApi.delete(set.id);
+      setSets((prev) => prev.filter((item) => item.id !== set.id));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Nie udało się usunąć zestawu."
+      );
+    }
   }
 
-  async function handleCreateFlashcard(
-    setId: number,
-    payload: FlashcardPayload
-  ) {
-    await flashcardsApi.create(setId, payload);
-    const targetName =
-      sets.find((item) => item.id === setId)?.name ?? "wybranego zestawu";
-    toast.success(`Dodano fiszkę do zestawu „${targetName}”.`);
-  }
+  const query = search.trim().toLowerCase();
+  const filteredSets = query
+    ? sets.filter(
+        (set) =>
+          set.name.toLowerCase().includes(query) ||
+          (set.description ?? "").toLowerCase().includes(query)
+      )
+    : sets;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background">
       <Navbar />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                Moje zestawy
-              </h1>
-              {!isLoading && !loadError && sets.length > 0 && (
-                <Badge variant="secondary" aria-label={`Liczba zestawów: ${sets.length}`}>
-                  {sets.length}
-                </Badge>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Zarządzaj swoimi zestawami fiszek i rozpocznij codzienną naukę.
-            </p>
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-bold tracking-tight">Moje zestawy</h1>
+            {!isLoading && sets.length > 0 && (
+              <Badge variant="secondary">{sets.length}</Badge>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {!isLoading && !loadError && sets.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsAddFlashcardOpen(true)}
-              >
-                <PlusCircle className="size-4" />
-                <span>Dodaj fiszkę</span>
-              </Button>
-            )}
-            <Button type="button" onClick={openCreateDialog}>
-              <Plus className="size-4" />
-              <span>Utwórz nowy zestaw</span>
-            </Button>
-          </div>
+          <Button type="button" onClick={openCreateForm}>
+            <Plus className="size-4" />
+            <span>Nowy zestaw</span>
+          </Button>
         </div>
 
-        {!isLoading && !loadError && sets.length > 0 && (
-          <div className="relative mb-6 max-w-md">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        {isFormVisible && (
+          <Card>
+            <CardHeader>
+              <CardTitle>
+                {editingSet ? "Edytuj zestaw" : "Nowy zestaw fiszek"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSaveSet} className="space-y-4">
+                {formError && (
+                  <p className="text-sm font-medium text-destructive">
+                    {formError}
+                  </p>
+                )}
+
+                <div className="space-y-1.5">
+                  <label htmlFor="set-name" className="text-sm font-medium">
+                    Nazwa zestawu
+                  </label>
+                  <Input
+                    id="set-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="np. Angielski B2"
+                    disabled={isSaving}
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="set-desc" className="text-sm font-medium">
+                    Opis (opcjonalny)
+                  </label>
+                  <Textarea
+                    id="set-desc"
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Krótki opis zestawu..."
+                    disabled={isSaving}
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={closeForm}
+                    disabled={isSaving}
+                  >
+                    Anuluj
+                  </Button>
+                  <Button type="submit" disabled={isSaving}>
+                    {isSaving
+                      ? "Zapisywanie..."
+                      : editingSet
+                        ? "Zapisz zmiany"
+                        : "Utwórz zestaw"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        {sets.length > 0 && (
+          <div className="max-w-md">
             <Input
-              type="text"
-              aria-label="Szukaj zestawów"
-              placeholder="Szukaj po nazwie lub opisie..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pr-9 pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Szukaj zestawu po nazwie lub opisie..."
             />
-            {searchQuery && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => setSearchQuery("")}
-                aria-label="Wyczyść wyszukiwanie"
-                className="absolute top-1/2 right-1.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-3.5" />
-              </Button>
-            )}
           </div>
         )}
 
         {isLoading ? (
-          <FlashcardSetListSkeleton />
-        ) : loadError ? (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertTitle>Nie udało się załadować zestawów</AlertTitle>
-            <AlertDescription className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <span>{loadError.message}</span>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void fetchSets()}
-                >
-                  <RefreshCw className="size-4" />
-                  <span>Spróbuj ponownie</span>
+          <p className="text-sm text-muted-foreground">Ładowanie zestawów...</p>
+        ) : error ? (
+          <Card>
+            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-destructive">{error}</p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => void loadSets()}>
+                  Spróbuj ponownie
                 </Button>
-                {loadError.requiresReauth && (
+                {needsReauth && (
                   <Button
-                    type="button"
                     variant="destructive"
                     size="sm"
-                    onClick={handleReauth}
+                    onClick={() => {
+                      clearAuth();
+                      navigate("/login", { replace: true });
+                    }}
                   >
-                    <LogIn className="size-4" />
-                    <span>Zaloguj się ponownie</span>
+                    Zaloguj się ponownie
                   </Button>
                 )}
               </div>
-            </AlertDescription>
-          </Alert>
+            </CardContent>
+          </Card>
         ) : sets.length === 0 ? (
-          <Card className="border-dashed bg-card/60">
-            <CardContent className="flex flex-col items-center justify-center px-6 py-16 text-center">
-              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
-                <Layers className="size-7" />
-              </div>
-
-              <h2 className="text-lg font-semibold tracking-tight">
+          <Card className="border-dashed text-center">
+            <CardContent className="py-12">
+              <p className="font-semibold">
                 Nie masz jeszcze żadnych zestawów fiszek
-              </h2>
-              <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-                Utwórz swój pierwszy zestaw fiszek, aby rozpocząć naukę i wygodnie
-                utrwalać materiał.
               </p>
-
-              <Button type="button" className="mt-6" onClick={openCreateDialog}>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Utwórz pierwszy zestaw, aby rozpocząć naukę i quizy.
+              </p>
+              <Button className="mt-4" onClick={openCreateForm}>
                 <Plus className="size-4" />
-                <span>Utwórz nowy zestaw</span>
+                <span>Utwórz zestaw</span>
               </Button>
             </CardContent>
           </Card>
         ) : filteredSets.length === 0 ? (
-          <Card className="border-dashed bg-card/60">
-            <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
-              <div className="mb-3 flex size-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <Search className="size-6" />
-              </div>
-              <h2 className="text-base font-semibold tracking-tight">
-                Brak pasujących zestawów
-              </h2>
-              <p className="mt-1 max-w-md text-sm text-muted-foreground">
-                Nie znaleziono zestawów pasujących do zapytania „{searchQuery.trim()}”.
+          <Card className="border-dashed text-center">
+            <CardContent className="py-10">
+              <p className="text-sm text-muted-foreground">
+                Brak zestawów pasujących do zapytania „{search.trim()}”.
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-5"
-                onClick={() => setSearchQuery("")}
-              >
-                Wyczyść wyszukiwanie
-              </Button>
             </CardContent>
           </Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredSets.map((set) => (
-              <FlashcardSetCard
-                key={set.id}
-                set={set}
-                onEdit={openEditDialog}
-                onDelete={setDeletingSet}
-              />
+              <Card key={set.id} className="justify-between">
+                <CardHeader>
+                  <CardTitle className="text-lg">
+                    <Link to={`/sets/${set.id}`} className="hover:underline">
+                      {set.name}
+                    </Link>
+                  </CardTitle>
+                </CardHeader>
+
+                <CardContent className="flex-1">
+                  <p className="text-sm text-muted-foreground">
+                    {set.description || "Brak opisu"}
+                  </p>
+                </CardContent>
+
+                <CardFooter className="flex-col items-stretch gap-2 border-t">
+                  <div className="flex gap-2">
+                    <Link
+                      to={`/sets/${set.id}/study`}
+                      className={buttonClasses({ size: "sm", className: "flex-1" })}
+                    >
+                      <GraduationCap className="size-4" />
+                      <span>Ucz się</span>
+                    </Link>
+                    <Link
+                      to={`/sets/${set.id}/quiz`}
+                      className={buttonClasses({
+                        variant: "secondary",
+                        size: "sm",
+                        className: "flex-1",
+                      })}
+                    >
+                      <CircleHelp className="size-4" />
+                      <span>Quiz</span>
+                    </Link>
+                    <Link
+                      to={`/sets/${set.id}`}
+                      className={buttonClasses({
+                        variant: "outline",
+                        size: "sm",
+                        className: "flex-1",
+                      })}
+                    >
+                      <FolderOpen className="size-4" />
+                      <span>Otwórz</span>
+                    </Link>
+                  </div>
+
+                  <div className="flex justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openEditForm(set)}
+                    >
+                      <Pencil className="size-3.5" />
+                      <span>Edytuj</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => void handleDeleteSet(set)}
+                    >
+                      <Trash2 className="size-3.5" />
+                      <span>Usuń</span>
+                    </Button>
+                  </div>
+                </CardFooter>
+              </Card>
             ))}
           </div>
         )}
       </main>
-
-      <FlashcardSetFormDialog
-        open={isFormOpen}
-        onOpenChange={setIsFormOpen}
-        mode={formMode}
-        initialSet={editingSet}
-        onSubmit={handleFormSubmit}
-      />
-
-      <DeleteFlashcardSetDialog
-        set={deletingSet}
-        open={Boolean(deletingSet)}
-        onOpenChange={(open) => {
-          if (!open) setDeletingSet(null);
-        }}
-        onConfirm={handleDeleteConfirm}
-      />
-
-      <FlashcardFormDialog
-        open={isAddFlashcardOpen}
-        onOpenChange={setIsAddFlashcardOpen}
-        mode="create"
-        sets={sets}
-        defaultSetId={sets[0]?.id ?? null}
-        onSubmit={handleCreateFlashcard}
-      />
     </div>
   );
 }
