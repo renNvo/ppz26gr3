@@ -1,400 +1,253 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  AlertCircle,
   ArrowLeft,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Layers,
-  LogIn,
-  PlusCircle,
-  RefreshCw,
+  Eye,
+  EyeOff,
+  RotateCcw,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { Navbar } from "@/components/layout/Navbar";
-import { StudyCard } from "@/components/study/StudyCard";
-import { StudyCompletedCard } from "@/components/study/StudyCompletedCard";
-import { StudySkeleton } from "@/components/study/StudySkeleton";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Link, useParams } from "react-router-dom";
+import { ApiError, studyApi } from "@/api";
+import { Navbar } from "@/components/Navbar";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonClasses } from "@/components/ui/button";
 import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Kbd } from "@/components/ui/kbd";
-import { Progress } from "@/components/ui/progress";
-import { useAuth } from "@/context/AuthContext";
-import { ApiError, studyApi } from "@/lib/api";
-import type { StudySession } from "@/types/study";
-
-interface LoadErrorState {
-  message: string;
-  requiresReauth: boolean;
-  isNotFound: boolean;
-}
-
-function getStudyLoadErrorState(error: unknown): LoadErrorState {
-  if (error instanceof ApiError) {
-    const isUserNotFound =
-      error.status === 404 && /user not found/i.test(error.message);
-    const requiresReauth =
-      error.status === 401 || error.status === 403 || isUserNotFound;
-    const isNotFound = error.status === 404 && !isUserNotFound;
-
-    if (requiresReauth) {
-      return {
-        message:
-          "Twoja sesja wygasła lub konto nie zostało znalezione. Zaloguj się ponownie.",
-        requiresReauth: true,
-        isNotFound: false,
-      };
-    }
-
-    if (isNotFound) {
-      return {
-        message:
-          "Nie znaleziono wybranego zestawu fiszek lub nie masz do niego dostępu.",
-        requiresReauth: false,
-        isNotFound: true,
-      };
-    }
-
-    return {
-      message: error.message,
-      requiresReauth: false,
-      isNotFound: false,
-    };
-  }
-
-  return {
-    message: "Nie udało się pobrać fiszek do nauki.",
-    requiresReauth: false,
-    isNotFound: false,
-  };
-}
+  Card,
+  CardContent,
+  CardFooter,
+  CardHeader,
+} from "@/components/ui/card";
+import type { StudySession } from "@/types";
 
 export function StudyPage() {
-  const { setId: setIdParam } = useParams<{ setId: string }>();
-  const { logout } = useAuth();
-  const navigate = useNavigate();
-
-  const numericSetId = useMemo(() => {
-    if (!setIdParam || !/^\d+$/.test(setIdParam)) {
-      return null;
-    }
-    const parsed = Number(setIdParam);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-  }, [setIdParam]);
+  const { setId } = useParams<{ setId: string }>();
+  const numericSetId = Number(setId);
 
   const [session, setSession] = useState<StudySession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState<LoadErrorState | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [isAnswerRevealed, setIsAnswerRevealed] = useState(false);
+  const [isRevealed, setIsRevealed] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const requestIdRef = useRef(0);
-
-  const fetchStudySession = useCallback(async () => {
-    const requestId = ++requestIdRef.current;
-
-    if (numericSetId === null) {
-      setSession(null);
+  useEffect(() => {
+    if (!Number.isInteger(numericSetId) || numericSetId <= 0) {
+      setError("Nieprawidłowy identyfikator zestawu.");
       setIsLoading(false);
-      setLoadError({
-        message: "Nieprawidłowy identyfikator zestawu fiszek.",
-        requiresReauth: false,
-        isNotFound: true,
-      });
       return;
     }
 
+    let cancelled = false;
     setIsLoading(true);
-    setLoadError(null);
+    setError(null);
 
-    try {
-      const data = await studyApi.startStudy(numericSetId);
-      if (requestId !== requestIdRef.current) return;
+    studyApi
+      .startStudy(numericSetId)
+      .then((data) => {
+        if (cancelled) return;
+        setSession(data);
+        setCurrentIndex(0);
+        setIsRevealed(false);
+        setIsCompleted(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : "Nie udało się pobrać fiszek do nauki."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
 
-      setSession(data);
-      setCurrentIndex(0);
-      setIsAnswerRevealed(false);
-      setIsCompleted(false);
-    } catch (error) {
-      if (requestId !== requestIdRef.current) return;
-      setSession(null);
-      setLoadError(getStudyLoadErrorState(error));
-    } finally {
-      if (requestId === requestIdRef.current) {
-        setIsLoading(false);
-      }
-    }
+    return () => {
+      cancelled = true;
+    };
   }, [numericSetId]);
 
-  useEffect(() => {
-    void fetchStudySession();
-  }, [fetchStudySession]);
+  const total = session?.flashcards.length ?? 0;
+  const currentCard = session && total > 0 ? session.flashcards[currentIndex] : null;
+  const progressPercent =
+    total > 0 ? Math.round(((currentIndex + 1) / total) * 100) : 0;
 
-  const totalFlashcards = session?.flashcards.length ?? 0;
-  const currentFlashcard =
-    session && totalFlashcards > 0 ? session.flashcards[currentIndex] : null;
-  const progressValue =
-    totalFlashcards > 0
-      ? Math.round(((currentIndex + 1) / totalFlashcards) * 100)
-      : 0;
-
-  const handleToggleAnswer = useCallback(() => {
-    setIsAnswerRevealed((prev) => !prev);
-  }, []);
-
-  const handlePrevious = useCallback(() => {
-    setCurrentIndex((prev) => {
-      if (prev <= 0) return prev;
-      setIsAnswerRevealed(false);
-      return prev - 1;
-    });
-  }, []);
-
-  const handleNext = useCallback(() => {
-    if (totalFlashcards === 0) return;
-
-    if (currentIndex < totalFlashcards - 1) {
+  function handleNext() {
+    if (currentIndex < total - 1) {
       setCurrentIndex((prev) => prev + 1);
-      setIsAnswerRevealed(false);
-      return;
+      setIsRevealed(false);
+    } else {
+      setIsCompleted(true);
+      setIsRevealed(false);
     }
-
-    setIsCompleted(true);
-    setIsAnswerRevealed(false);
-  }, [currentIndex, totalFlashcards]);
-
-  const handleRestart = useCallback(() => {
-    setCurrentIndex(0);
-    setIsAnswerRevealed(false);
-    setIsCompleted(false);
-  }, []);
-
-  function handleReauth() {
-    logout();
-    navigate("/login", { replace: true });
   }
 
-  useEffect(() => {
-    if (
-      isLoading ||
-      loadError ||
-      !session ||
-      session.flashcards.length === 0 ||
-      isCompleted
-    ) {
-      return;
+  function handlePrevious() {
+    if (currentIndex > 0) {
+      setCurrentIndex((prev) => prev - 1);
+      setIsRevealed(false);
     }
+  }
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        return;
-      }
-
-      const target = event.target as HTMLElement | null;
-      const tagName = target?.tagName;
-      const isTextField =
-        tagName === "INPUT" ||
-        tagName === "TEXTAREA" ||
-        tagName === "SELECT" ||
-        Boolean(target?.isContentEditable);
-
-      if (isTextField) {
-        return;
-      }
-
-      if (event.code === "Space" || event.key === " ") {
-        if (tagName === "BUTTON" || tagName === "A") {
-          return;
-        }
-        event.preventDefault();
-        handleToggleAnswer();
-        return;
-      }
-
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        handlePrevious();
-        return;
-      }
-
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        handleNext();
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [
-    handleNext,
-    handlePrevious,
-    handleToggleAnswer,
-    isCompleted,
-    isLoading,
-    loadError,
-    session,
-  ]);
+  function handleRestart() {
+    setCurrentIndex(0);
+    setIsRevealed(false);
+    setIsCompleted(false);
+  }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background">
       <Navbar />
 
-      <main className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
-        <Breadcrumb className="mb-6">
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link to="/dashboard">Moje zestawy</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              {numericSetId !== null ? (
-                <BreadcrumbLink asChild>
-                  <Link to={`/sets/${numericSetId}`}>
-                    {session?.setName ?? "Szczegóły zestawu"}
-                  </Link>
-                </BreadcrumbLink>
-              ) : (
-                <BreadcrumbPage>Zestaw</BreadcrumbPage>
-              )}
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            <BreadcrumbItem>
-              <BreadcrumbPage>Nauka</BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-
+      <main className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-6">
         {isLoading ? (
-          <StudySkeleton />
-        ) : loadError || !session ? (
-          <Alert variant="destructive">
-            <AlertCircle />
-            <AlertTitle>Nie udało się załadować sesji nauki</AlertTitle>
-            <AlertDescription className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <span>
-                {loadError?.message ?? "Nie udało się pobrać fiszek do nauki."}
-              </span>
-              <div className="flex flex-wrap gap-2">
-                <Button asChild variant="outline" size="sm">
-                  <Link to="/dashboard">
-                    <ArrowLeft className="size-4" />
-                    <span>Wróć do zestawów</span>
-                  </Link>
-                </Button>
-                {!loadError?.isNotFound && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void fetchStudySession()}
-                  >
-                    <RefreshCw className="size-4" />
-                    <span>Spróbuj ponownie</span>
-                  </Button>
-                )}
-                {loadError?.requiresReauth && (
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    size="sm"
-                    onClick={handleReauth}
-                  >
-                    <LogIn className="size-4" />
-                    <span>Zaloguj się ponownie</span>
-                  </Button>
-                )}
-              </div>
-            </AlertDescription>
-          </Alert>
-        ) : totalFlashcards === 0 ? (
-          <Card className="border-dashed bg-card/60">
-            <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
-              <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <Layers className="size-6" />
-              </div>
-
-              <h1 className="text-lg font-semibold tracking-tight sm:text-xl">
-                Ten zestaw nie ma jeszcze żadnych fiszek
-              </h1>
-              <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-                Dodaj pierwszą fiszkę do zestawu „{session.setName}”, aby móc
-                rozpocząć naukę.
+          <p className="text-sm text-muted-foreground">Ładowanie sesji nauki...</p>
+        ) : error || !session ? (
+          <Card>
+            <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-destructive">
+                {error ?? "Nie udało się załadować sesji nauki."}
               </p>
-
-              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                <Button asChild>
-                  <Link to={`/sets/${session.setId}`}>
-                    <PlusCircle className="size-4" />
-                    <span>Dodaj fiszki</span>
-                  </Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link to="/dashboard">
-                    <ArrowLeft className="size-4" />
-                    <span>Wróć do zestawów</span>
-                  </Link>
-                </Button>
+              <Link
+                to="/dashboard"
+                className={buttonClasses({ variant: "outline", size: "sm" })}
+              >
+                Wróć do zestawów
+              </Link>
+            </CardContent>
+          </Card>
+        ) : total === 0 ? (
+          <Card className="border-dashed text-center">
+            <CardContent className="py-12">
+              <p className="font-semibold">
+                Ten zestaw nie ma jeszcze żadnych fiszek
+              </p>
+              <div className="mt-4 flex justify-center gap-2">
+                <Link
+                  to={`/sets/${session.setId}`}
+                  className={buttonClasses({ size: "sm" })}
+                >
+                  Dodaj fiszki
+                </Link>
+                <Link
+                  to="/dashboard"
+                  className={buttonClasses({ variant: "outline", size: "sm" })}
+                >
+                  Wróć do zestawów
+                </Link>
               </div>
             </CardContent>
           </Card>
         ) : isCompleted ? (
-          <StudyCompletedCard
-            setId={session.setId}
-            setName={session.setName}
-            totalFlashcards={totalFlashcards}
-            onRestart={handleRestart}
-          />
-        ) : currentFlashcard ? (
-          <div className="space-y-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-                  {session.setName}
-                </h1>
+          <Card className="text-center">
+            <CardContent className="space-y-4 py-12">
+              <CheckCircle2 className="mx-auto size-10 text-primary" />
+              <h1 className="text-2xl font-bold">Sesja nauki zakończona!</h1>
+              <p className="text-sm text-muted-foreground">
+                Przejrzano wszystkie fiszki z zestawu „{session.setName}” ({total}).
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <Button type="button" onClick={handleRestart}>
+                  <RotateCcw className="size-4" />
+                  <span>Powtórz zestaw</span>
+                </Button>
+                <Link
+                  to={`/sets/${session.setId}`}
+                  className={buttonClasses({ variant: "outline" })}
+                >
+                  Wróć do zestawu
+                </Link>
+                <Link
+                  to="/dashboard"
+                  className={buttonClasses({ variant: "ghost" })}
+                >
+                  Moje zestawy
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        ) : currentCard ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h1 className="text-2xl font-bold">{session.setName}</h1>
                 <p className="text-sm text-muted-foreground">Tryb nauki</p>
               </div>
-
-              <Button asChild variant="outline" size="sm">
-                <Link to={`/sets/${session.setId}`}>
-                  <ArrowLeft className="size-4" />
-                  <span>Wróć do zestawu</span>
-                </Link>
-              </Button>
+              <Link
+                to={`/sets/${session.setId}`}
+                className={buttonClasses({ variant: "outline", size: "sm" })}
+              >
+                <ArrowLeft className="size-4" />
+                <span>Wróć do zestawu</span>
+              </Link>
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-sm">
-                <span aria-live="polite" className="font-medium text-foreground">
-                  Fiszka {currentIndex + 1} z {totalFlashcards}
+              <div className="flex justify-between text-sm">
+                <span className="font-medium">
+                  Fiszka {currentIndex + 1} z {total}
                 </span>
-                <span className="text-muted-foreground">{progressValue}%</span>
+                <span className="text-muted-foreground">{progressPercent}%</span>
               </div>
-              <Progress value={progressValue} aria-label="Postęp nauki" />
+              <div className="h-2 w-full overflow-hidden rounded-full bg-primary/20">
+                <div
+                  className="h-full bg-primary transition-all"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
             </div>
 
-            <StudyCard
-              flashcard={currentFlashcard}
-              position={currentIndex + 1}
-              total={totalFlashcards}
-              isAnswerRevealed={isAnswerRevealed}
-              onToggleAnswer={handleToggleAnswer}
-            />
+            <Card className="min-h-72 justify-between">
+              <CardHeader className="flex-row items-center justify-between">
+                <Badge variant="secondary">Pytanie</Badge>
+                <Badge variant="outline">#{currentIndex + 1}</Badge>
+              </CardHeader>
 
-            <div className="flex items-center justify-between gap-3">
+              <CardContent className="space-y-6 py-6 text-center">
+                <p className="whitespace-pre-wrap text-xl font-semibold">
+                  {currentCard.front}
+                </p>
+
+                {isRevealed ? (
+                  <div className="rounded-lg border bg-accent/40 p-4">
+                    <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
+                      Odpowiedź
+                    </p>
+                    <p className="whitespace-pre-wrap text-base">
+                      {currentCard.back}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    Kliknij przycisk poniżej, aby odkryć odpowiedź.
+                  </p>
+                )}
+              </CardContent>
+
+              <CardFooter className="justify-center border-t">
+                <Button
+                  type="button"
+                  variant={isRevealed ? "outline" : "default"}
+                  onClick={() => setIsRevealed((prev) => !prev)}
+                >
+                  {isRevealed ? (
+                    <>
+                      <EyeOff className="size-4" />
+                      <span>Ukryj odpowiedź</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="size-4" />
+                      <span>Pokaż odpowiedź</span>
+                    </>
+                  )}
+                </Button>
+              </CardFooter>
+            </Card>
+
+            <div className="flex justify-between">
               <Button
                 type="button"
                 variant="outline"
@@ -405,37 +258,14 @@ export function StudyPage() {
                 <span>Poprzednia</span>
               </Button>
 
-              {currentIndex < totalFlashcards - 1 ? (
-                <Button type="button" onClick={handleNext}>
-                  <span>Następna</span>
-                  <ChevronRight className="size-4" />
-                </Button>
-              ) : (
-                <Button type="button" onClick={handleNext}>
-                  <CheckCircle2 className="size-4" />
-                  <span>Zakończ naukę</span>
-                </Button>
-              )}
+              <Button type="button" onClick={handleNext}>
+                <span>
+                  {currentIndex < total - 1 ? "Następna" : "Zakończ naukę"}
+                </span>
+                <ChevronRight className="size-4" />
+              </Button>
             </div>
-
-            <div
-              aria-hidden="true"
-              className="hidden items-center justify-center gap-4 pt-1 text-xs text-muted-foreground sm:flex"
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <Kbd>Spacja</Kbd>
-                <span>Pokaż / ukryj odpowiedź</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Kbd>←</Kbd>
-                <span>Poprzednia</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Kbd>→</Kbd>
-                <span>Następna</span>
-              </span>
-            </div>
-          </div>
+          </>
         ) : null}
       </main>
     </div>

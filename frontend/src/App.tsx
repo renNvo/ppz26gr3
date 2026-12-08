@@ -1,40 +1,43 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { ProtectedRoute } from "@/components/routing/ProtectedRoute";
-import { PublicOnlyRoute } from "@/components/routing/PublicOnlyRoute";
-import { Toaster } from "@/components/ui/sonner";
-import { AuthProvider } from "@/context/AuthContext";
-import { ThemeProvider } from "@/context/ThemeContext";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { isLoggedIn } from "@/api";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { HistoryPage } from "@/pages/HistoryPage";
 import { LoginPage } from "@/pages/LoginPage";
+import { QuizPage } from "@/pages/QuizPage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { SetDetailPage } from "@/pages/SetDetailPage";
 import { StudyPage } from "@/pages/StudyPage";
 
+function RequireAuth() {
+  return isLoggedIn() ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+function GuestOnly() {
+  return isLoggedIn() ? <Navigate to="/dashboard" replace /> : <Outlet />;
+}
+
 export function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route element={<PublicOnlyRoute />}>
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-            </Route>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<GuestOnly />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Route>
 
-            <Route element={<ProtectedRoute />}>
-              <Route path="/dashboard" element={<DashboardPage />} />
-              <Route path="/sets" element={<DashboardPage />} />
-              <Route path="/sets/:setId" element={<SetDetailPage />} />
-              <Route path="/sets/:setId/study" element={<StudyPage />} />
-            </Route>
+        <Route element={<RequireAuth />}>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/sets" element={<DashboardPage />} />
+          <Route path="/sets/:setId" element={<SetDetailPage />} />
+          <Route path="/sets/:setId/study" element={<StudyPage />} />
+          <Route path="/sets/:setId/quiz" element={<QuizPage />} />
+          <Route path="/history" element={<HistoryPage />} />
+        </Route>
 
-            <Route path="/" element={<Navigate to="/dashboard" replace />} />
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
-          </Routes>
-          <Toaster richColors position="top-right" />
-        </BrowserRouter>
-      </AuthProvider>
-    </ThemeProvider>
+        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Routes>
+    </BrowserRouter>
   );
 }
 
