@@ -1,11 +1,12 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-type ButtonVariant = "default" | "secondary" | "outline" | "destructive" | "ghost";
+type ButtonVariant = "default" | "quiz" | "secondary" | "outline" | "destructive" | "ghost";
 type ButtonSize = "default" | "sm" | "lg";
 
 const VARIANT_STYLES: Record<ButtonVariant, string> = {
   default: "bg-primary text-primary-foreground hover:bg-primary/90",
+  quiz: "bg-quiz text-quiz-foreground hover:bg-quiz/90",
   secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
   outline: "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground",
   destructive: "bg-destructive text-white hover:bg-destructive/90",

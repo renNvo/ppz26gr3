@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
-  CircleHelp,
+  ClipboardCheck,
   GraduationCap,
   Pencil,
   Plus,
@@ -20,7 +20,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Textarea } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input, Textarea } from "@/components/ui/input";
 import type { Flashcard, FlashcardSet } from "@/types";
 
 export function SetDetailPage() {
@@ -42,7 +43,19 @@ export function SetDetailPage() {
   const [editBack, setEditBack] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
 
+  const [isEditingSet, setIsEditingSet] = useState(false);
+  const [editSetName, setEditSetName] = useState("");
+  const [editSetDescription, setEditSetDescription] = useState("");
+  const [editSetError, setEditSetError] = useState<string | null>(null);
+  const [isSavingSet, setIsSavingSet] = useState(false);
+
+  const [flashcardToDelete, setFlashcardToDelete] = useState<Flashcard | null>(null);
+  const [isDeletingCard, setIsDeletingCard] = useState(false);
+
   useEffect(() => {
+    setIsEditingSet(false);
+    setEditSetError(null);
+
     if (!Number.isInteger(numericSetId) || numericSetId <= 0) {
       setError("Nieprawidłowy identyfikator zestawu.");
       setIsLoading(false);
@@ -141,18 +154,59 @@ export function SetDetailPage() {
     }
   }
 
-  async function handleDeleteFlashcard(flashcardId: number) {
-    if (!window.confirm("Czy na pewno chcesz usunąć tę fiszkę?")) {
+  function startEditingSet() {
+    if (!currentSet) return;
+    setEditSetName(currentSet.name);
+    setEditSetDescription(currentSet.description ?? "");
+    setEditSetError(null);
+    setIsEditingSet(true);
+  }
+
+  async function handleSaveSetDetails(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!currentSet) return;
+    setEditSetError(null);
+
+    const trimmedName = editSetName.trim();
+    if (!trimmedName) {
+      setEditSetError("Nazwa zestawu nie może być pusta.");
       return;
     }
 
+    setIsSavingSet(true);
     try {
-      await flashcardsApi.delete(numericSetId, flashcardId);
-      setFlashcards((prev) => prev.filter((item) => item.id !== flashcardId));
+      const updated = await setsApi.update(currentSet.id, {
+        name: trimmedName,
+        description: editSetDescription.trim() || null,
+      });
+      setCurrentSet(updated);
+      setIsEditingSet(false);
+    } catch (err) {
+      setEditSetError(
+        err instanceof ApiError ? err.message : "Nie udało się zapisać zestawu."
+      );
+    } finally {
+      setIsSavingSet(false);
+    }
+  }
+
+  async function handleConfirmDeleteFlashcard() {
+    if (!flashcardToDelete) return;
+
+    setIsDeletingCard(true);
+    try {
+      await flashcardsApi.delete(numericSetId, flashcardToDelete.id);
+      setFlashcards((prev) =>
+        prev.filter((item) => item.id !== flashcardToDelete.id)
+      );
+      setFlashcardToDelete(null);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Nie udało się usunąć fiszki."
       );
+      setFlashcardToDelete(null);
+    } finally {
+      setIsDeletingCard(false);
     }
   }
 
@@ -181,61 +235,133 @@ export function SetDetailPage() {
           </Card>
         ) : (
           <>
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2.5">
-                  <h1 className="text-2xl font-bold tracking-tight">
-                    {currentSet.name}
-                  </h1>
-                  <Badge variant="secondary">{flashcards.length} fiszek</Badge>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {currentSet.description || "Brak opisu zestawu"}
-                </p>
-              </div>
+            {isEditingSet ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Edytuj zestaw</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={handleSaveSetDetails} className="space-y-4">
+                    {editSetError && (
+                      <p className="text-sm font-medium text-destructive">
+                        {editSetError}
+                      </p>
+                    )}
 
-              <div className="flex flex-wrap gap-2">
-                {flashcards.length > 0 ? (
-                  <Link
-                    to={`/sets/${currentSet.id}/study`}
-                    className={buttonClasses({ size: "sm" })}
-                  >
-                    <GraduationCap className="size-4" />
-                    <span>Rozpocznij naukę</span>
-                  </Link>
-                ) : (
-                  <span
-                    className="inline-flex"
-                    title="Dodaj co najmniej 1 fiszkę"
-                  >
-                    <Button size="sm" disabled>
+                    <div className="space-y-1.5">
+                      <label htmlFor="edit-set-name" className="text-sm font-medium">
+                        Nazwa zestawu
+                      </label>
+                      <Input
+                        id="edit-set-name"
+                        value={editSetName}
+                        onChange={(e) => setEditSetName(e.target.value)}
+                        placeholder="np. Angielski B2"
+                        disabled={isSavingSet}
+                        autoFocus
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label htmlFor="edit-set-desc" className="text-sm font-medium">
+                        Opis (opcjonalny)
+                      </label>
+                      <Textarea
+                        id="edit-set-desc"
+                        rows={3}
+                        value={editSetDescription}
+                        onChange={(e) => setEditSetDescription(e.target.value)}
+                        placeholder="Krótki opis zestawu..."
+                        disabled={isSavingSet}
+                      />
+                    </div>
+
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => {
+                          setIsEditingSet(false);
+                          setEditSetError(null);
+                        }}
+                        disabled={isSavingSet}
+                      >
+                        Anuluj
+                      </Button>
+                      <Button type="submit" disabled={isSavingSet}>
+                        {isSavingSet ? "Zapisywanie..." : "Zapisz zmiany"}
+                      </Button>
+                    </div>
+                  </form>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-2xl font-bold tracking-tight">
+                      {currentSet.name}
+                    </h1>
+                    <Badge variant="secondary">{flashcards.length} fiszek</Badge>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground hover:text-foreground"
+                      onClick={startEditingSet}
+                    >
+                      <Pencil className="size-3.5" />
+                      <span>Edytuj</span>
+                    </Button>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {currentSet.description || "Brak opisu zestawu"}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {flashcards.length > 0 ? (
+                    <Link
+                      to={`/sets/${currentSet.id}/study`}
+                      className={buttonClasses({ size: "sm" })}
+                    >
                       <GraduationCap className="size-4" />
                       <span>Rozpocznij naukę</span>
-                    </Button>
-                  </span>
-                )}
+                    </Link>
+                  ) : (
+                    <span
+                      className="inline-flex"
+                      title="Dodaj co najmniej 1 fiszkę"
+                    >
+                      <Button size="sm" disabled>
+                        <GraduationCap className="size-4" />
+                        <span>Rozpocznij naukę</span>
+                      </Button>
+                    </span>
+                  )}
 
-                {flashcards.length >= 4 ? (
-                  <Link
-                    to={`/sets/${currentSet.id}/quiz`}
-                    className={buttonClasses({ variant: "secondary", size: "sm" })}
-                  >
-                    <CircleHelp className="size-4" />
-                    <span>Rozpocznij quiz</span>
-                  </Link>
-                ) : (
-                  <span
-                    className="inline-flex"
-                    title="Quiz wymaga co najmniej 4 fiszek w zestawie"
-                  >
-                    <Button variant="secondary" size="sm" disabled>
-                      <CircleHelp className="size-4" />
+                  {flashcards.length >= 4 ? (
+                    <Link
+                      to={`/sets/${currentSet.id}/quiz`}
+                      className={buttonClasses({ variant: "quiz", size: "sm" })}
+                    >
+                      <ClipboardCheck className="size-4" />
                       <span>Rozpocznij quiz</span>
-                    </Button>
-                  </span>
-                )}
+                    </Link>
+                  ) : (
+                    <span
+                      className="inline-flex"
+                      title="Quiz wymaga co najmniej 4 fiszek w zestawie"
+                    >
+                      <Button variant="quiz" size="sm" disabled>
+                        <ClipboardCheck className="size-4" />
+                        <span>Rozpocznij quiz</span>
+                      </Button>
+                    </span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
 
             <Card>
               <CardHeader>
@@ -389,7 +515,7 @@ export function SetDetailPage() {
                               variant="ghost"
                               size="sm"
                               className="text-destructive hover:text-destructive"
-                              onClick={() => void handleDeleteFlashcard(card.id)}
+                              onClick={() => setFlashcardToDelete(card)}
                             >
                               <Trash2 className="size-3.5" />
                               <span>Usuń</span>
@@ -405,6 +531,18 @@ export function SetDetailPage() {
           </>
         )}
       </main>
+
+      <ConfirmDialog
+        open={flashcardToDelete !== null}
+        title="Usunąć fiszkę?"
+        description="Czy na pewno chcesz usunąć tę fiszkę? Tej operacji nie można cofnąć."
+        confirmLabel="Usuń fiszkę"
+        isLoading={isDeletingCard}
+        onCancel={() => {
+          if (!isDeletingCard) setFlashcardToDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteFlashcard}
+      />
     </div>
   );
 }

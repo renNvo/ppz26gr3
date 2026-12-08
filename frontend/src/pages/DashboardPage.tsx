@@ -1,9 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  CircleHelp,
+  ClipboardCheck,
   FolderOpen,
   GraduationCap,
-  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -19,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import type { FlashcardSet } from "@/types";
 
@@ -32,11 +32,12 @@ export function DashboardPage() {
   const [needsReauth, setNeedsReauth] = useState(false);
 
   const [isFormVisible, setIsFormVisible] = useState(false);
-  const [editingSet, setEditingSet] = useState<FlashcardSet | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [setToDelete, setSetToDelete] = useState<FlashcardSet | null>(null);
+  const [isDeletingSet, setIsDeletingSet] = useState(false);
 
   async function loadSets() {
     setIsLoading(true);
@@ -65,24 +66,14 @@ export function DashboardPage() {
   }, []);
 
   function openCreateForm() {
-    setEditingSet(null);
     setName("");
     setDescription("");
     setFormError(null);
     setIsFormVisible(true);
   }
 
-  function openEditForm(set: FlashcardSet) {
-    setEditingSet(set);
-    setName(set.name);
-    setDescription(set.description ?? "");
-    setFormError(null);
-    setIsFormVisible(true);
-  }
-
   function closeForm() {
     setIsFormVisible(false);
-    setEditingSet(null);
     setFormError(null);
   }
 
@@ -103,15 +94,8 @@ export function DashboardPage() {
 
     setIsSaving(true);
     try {
-      if (editingSet) {
-        const updated = await setsApi.update(editingSet.id, payload);
-        setSets((prev) =>
-          prev.map((item) => (item.id === updated.id ? updated : item))
-        );
-      } else {
-        const created = await setsApi.create(payload);
-        setSets((prev) => [...prev, created]);
-      }
+      const created = await setsApi.create(payload);
+      setSets((prev) => [...prev, created]);
       closeForm();
     } catch (err) {
       setFormError(
@@ -122,18 +106,21 @@ export function DashboardPage() {
     }
   }
 
-  async function handleDeleteSet(set: FlashcardSet) {
-    if (!window.confirm(`Czy na pewno chcesz usunąć zestaw „${set.name}”?`)) {
-      return;
-    }
+  async function handleConfirmDeleteSet() {
+    if (!setToDelete) return;
 
+    setIsDeletingSet(true);
     try {
-      await setsApi.delete(set.id);
-      setSets((prev) => prev.filter((item) => item.id !== set.id));
+      await setsApi.delete(setToDelete.id);
+      setSets((prev) => prev.filter((item) => item.id !== setToDelete.id));
+      setSetToDelete(null);
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Nie udało się usunąć zestawu."
       );
+      setSetToDelete(null);
+    } finally {
+      setIsDeletingSet(false);
     }
   }
 
@@ -168,9 +155,7 @@ export function DashboardPage() {
         {isFormVisible && (
           <Card>
             <CardHeader>
-              <CardTitle>
-                {editingSet ? "Edytuj zestaw" : "Nowy zestaw fiszek"}
-              </CardTitle>
+              <CardTitle>Nowy zestaw fiszek</CardTitle>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSaveSet} className="space-y-4">
@@ -217,11 +202,7 @@ export function DashboardPage() {
                     Anuluj
                   </Button>
                   <Button type="submit" disabled={isSaving}>
-                    {isSaving
-                      ? "Zapisywanie..."
-                      : editingSet
-                        ? "Zapisz zmiany"
-                        : "Utwórz zestaw"}
+                    {isSaving ? "Zapisywanie..." : "Utwórz zestaw"}
                   </Button>
                 </div>
               </form>
@@ -291,12 +272,26 @@ export function DashboardPage() {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filteredSets.map((set) => (
               <Card key={set.id} className="justify-between">
-                <CardHeader>
-                  <CardTitle className="text-lg">
-                    <Link to={`/sets/${set.id}`} className="hover:underline">
+                <CardHeader className="flex-row items-start justify-between gap-2">
+                  <CardTitle className="min-w-0 text-lg leading-snug">
+                    <Link
+                      to={`/sets/${set.id}`}
+                      className="break-words hover:underline"
+                    >
                       {set.name}
                     </Link>
                   </CardTitle>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="size-8 shrink-0 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={`Usuń zestaw ${set.name}`}
+                    title="Usuń zestaw"
+                    onClick={() => setSetToDelete(set)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
                 </CardHeader>
 
                 <CardContent className="flex-1">
@@ -305,66 +300,54 @@ export function DashboardPage() {
                   </p>
                 </CardContent>
 
-                <CardFooter className="flex-col items-stretch gap-2 border-t">
-                  <div className="flex gap-2">
-                    <Link
-                      to={`/sets/${set.id}/study`}
-                      className={buttonClasses({ size: "sm", className: "flex-1" })}
-                    >
-                      <GraduationCap className="size-4" />
-                      <span>Ucz się</span>
-                    </Link>
-                    <Link
-                      to={`/sets/${set.id}/quiz`}
-                      className={buttonClasses({
-                        variant: "secondary",
-                        size: "sm",
-                        className: "flex-1",
-                      })}
-                    >
-                      <CircleHelp className="size-4" />
-                      <span>Quiz</span>
-                    </Link>
-                    <Link
-                      to={`/sets/${set.id}`}
-                      className={buttonClasses({
-                        variant: "outline",
-                        size: "sm",
-                        className: "flex-1",
-                      })}
-                    >
-                      <FolderOpen className="size-4" />
-                      <span>Otwórz</span>
-                    </Link>
-                  </div>
-
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openEditForm(set)}
-                    >
-                      <Pencil className="size-3.5" />
-                      <span>Edytuj</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="text-destructive hover:text-destructive"
-                      onClick={() => void handleDeleteSet(set)}
-                    >
-                      <Trash2 className="size-3.5" />
-                      <span>Usuń</span>
-                    </Button>
-                  </div>
+                <CardFooter className="gap-2 border-t">
+                  <Link
+                    to={`/sets/${set.id}/study`}
+                    className={buttonClasses({ size: "sm", className: "flex-1" })}
+                  >
+                    <GraduationCap className="size-4" />
+                    <span>Ucz się</span>
+                  </Link>
+                  <Link
+                    to={`/sets/${set.id}/quiz`}
+                    className={buttonClasses({
+                      variant: "quiz",
+                      size: "sm",
+                      className: "flex-1",
+                    })}
+                  >
+                    <ClipboardCheck className="size-4" />
+                    <span>Quiz</span>
+                  </Link>
+                  <Link
+                    to={`/sets/${set.id}`}
+                    className={buttonClasses({
+                      variant: "outline",
+                      size: "sm",
+                      className: "flex-1",
+                    })}
+                  >
+                    <FolderOpen className="size-4" />
+                    <span>Otwórz</span>
+                  </Link>
                 </CardFooter>
               </Card>
             ))}
           </div>
         )}
       </main>
+
+      <ConfirmDialog
+        open={setToDelete !== null}
+        title="Usunąć zestaw?"
+        description={`Czy na pewno chcesz usunąć zestaw „${setToDelete?.name ?? ""}”? Tej operacji nie można cofnąć — wszystkie fiszki w tym zestawie również zostaną usunięte.`}
+        confirmLabel="Usuń zestaw"
+        isLoading={isDeletingSet}
+        onCancel={() => {
+          if (!isDeletingSet) setSetToDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteSet}
+      />
     </div>
   );
 }
