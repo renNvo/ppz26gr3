@@ -3,6 +3,9 @@ import type {
   FlashcardPayload,
   FlashcardSet,
   FlashcardSetPayload,
+  LiveJoinRoomResponse,
+  LiveLobby,
+  LiveRoomCreatedResponse,
   LoginResponse,
   QuizAnswerPayload,
   QuizHistoryItem,
@@ -14,6 +17,10 @@ import type {
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:8080"
 ).replace(/\/+$/, "");
+
+export function getLiveWsUrl(): string {
+  return `${API_BASE_URL.replace(/^http/, "ws")}/ws`;
+}
 
 const TOKEN_KEY = "memora-token";
 const USERNAME_KEY = "memora-username";
@@ -226,5 +233,33 @@ export const quizApi = {
 
   getHistory(): Promise<QuizHistoryItem[]> {
     return apiRequest<QuizHistoryItem[]>("/api/quizzes/history");
+  },
+};
+
+export const liveApi = {
+  createRoom(setId: number): Promise<LiveRoomCreatedResponse> {
+    return apiRequest<LiveRoomCreatedResponse>("/api/live/rooms", {
+      method: "POST",
+      body: JSON.stringify({ setId }),
+    });
+  },
+
+  joinRoom(code: string, nickname: string): Promise<LiveJoinRoomResponse> {
+    const normalizedCode = encodeURIComponent(code.trim().toUpperCase());
+    return apiRequest<LiveJoinRoomResponse>(
+      `/api/live/rooms/${normalizedCode}/join`,
+      {
+        method: "POST",
+        body: JSON.stringify({ nickname: nickname.trim() }),
+      }
+    );
+  },
+
+  startRoom(code: string, hostToken: string): Promise<LiveLobby> {
+    const normalizedCode = encodeURIComponent(code.trim().toUpperCase());
+    return apiRequest<LiveLobby>(`/api/live/rooms/${normalizedCode}/start`, {
+      method: "POST",
+      body: JSON.stringify({ hostToken }),
+    });
   },
 };

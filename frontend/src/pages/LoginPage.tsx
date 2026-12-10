@@ -106,6 +106,13 @@ export function LoginPage() {
                 Zarejestruj się
               </Link>
             </p>
+
+            <p className="text-center text-xs text-muted-foreground">
+              Masz kod pokoju?{" "}
+              <Link to="/live" className="font-medium text-primary hover:underline">
+                Dołącz do quizu na żywo
+              </Link>
+            </p>
           </form>
         </CardContent>
       </Card>
