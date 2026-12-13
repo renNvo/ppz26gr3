@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  GraduationCap,
   History,
   RotateCcw,
   Trophy,
@@ -21,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import type { QuizQuestion, QuizResult, QuizStepResponse } from "@/types";
 
@@ -283,12 +285,10 @@ export function QuizPage() {
                   </div>
                 </div>
 
-                <div className="h-2 w-full overflow-hidden rounded-full bg-primary/20">
-                  <div
-                    className="h-full bg-primary transition-all"
-                    style={{ width: `${result.scorePercent}%` }}
-                  />
-                </div>
+                <Progress
+                  value={result.scorePercent}
+                  aria-label="Wynik procentowy"
+                />
               </CardContent>
 
               <CardFooter className="flex flex-wrap justify-center gap-2 border-t">
@@ -297,8 +297,15 @@ export function QuizPage() {
                   <span>Rozwiąż ponownie</span>
                 </Button>
                 <Link
-                  to="/history"
+                  to={`/sets/${result.setId}/study`}
                   className={buttonClasses({ variant: "secondary" })}
+                >
+                  <GraduationCap className="size-4" />
+                  <span>Powtórz w trybie nauki</span>
+                </Link>
+                <Link
+                  to="/history"
+                  className={buttonClasses({ variant: "outline" })}
                 >
                   <History className="size-4" />
                   <span>Moje postępy</span>
@@ -398,12 +405,7 @@ export function QuizPage() {
                 </span>
                 <span className="text-muted-foreground">{progressPercent}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-primary/20">
-                <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
+              <Progress value={progressPercent} aria-label="Postęp quizu" />
             </div>
 
             {submitError && (

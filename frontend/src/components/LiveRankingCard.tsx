@@ -41,22 +41,22 @@ const PODIUM_META: Record<
   1: {
     label: "1. miejsce",
     cardClass:
-      "border-amber-400/70 bg-amber-500/10 dark:border-amber-400/50 dark:bg-amber-400/10",
-    iconClass: "text-amber-500",
+      "border-amber-500/70 bg-amber-500/12 text-foreground dark:border-amber-400/60 dark:bg-amber-400/12",
+    iconClass: "text-amber-600 dark:text-amber-400",
     heightClass: "sm:min-h-44",
   },
   2: {
     label: "2. miejsce",
     cardClass:
-      "border-slate-400/70 bg-slate-500/10 dark:border-slate-400/50 dark:bg-slate-400/10",
-    iconClass: "text-slate-500 dark:text-slate-300",
+      "border-slate-500/60 bg-slate-500/10 text-foreground dark:border-slate-400/60 dark:bg-slate-400/12",
+    iconClass: "text-slate-600 dark:text-slate-300",
     heightClass: "sm:min-h-36",
   },
   3: {
     label: "3. miejsce",
     cardClass:
-      "border-orange-500/60 bg-orange-500/10 dark:border-orange-400/50 dark:bg-orange-400/10",
-    iconClass: "text-orange-600 dark:text-orange-400",
+      "border-orange-600/60 bg-orange-500/10 text-foreground dark:border-orange-400/60 dark:bg-orange-400/12",
+    iconClass: "text-orange-700 dark:text-orange-400",
     heightClass: "sm:min-h-32",
   },
 };

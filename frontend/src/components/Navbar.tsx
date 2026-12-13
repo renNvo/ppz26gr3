@@ -1,5 +1,5 @@
 import { History, Layers, LogOut, Radio } from "lucide-react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { clearAuth, getUsername } from "@/api";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,12 @@ import { cn } from "@/lib/utils";
 
 export function Navbar() {
   const navigate = useNavigate();
+  const location = useLocation();
   const username = getUsername();
+  const isSetsSection =
+    location.pathname === "/dashboard" ||
+    location.pathname === "/sets" ||
+    location.pathname.startsWith("/sets/");
 
   function handleLogout() {
     clearAuth();
@@ -25,10 +30,10 @@ export function Navbar() {
           <nav aria-label="Nawigacja główna" className="flex items-center gap-1">
             <NavLink
               to="/dashboard"
-              className={({ isActive }) =>
+              className={() =>
                 cn(
                   "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  isActive
+                  isSetsSection
                     ? "bg-accent text-accent-foreground"
                     : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
                 )
