@@ -1,4 +1,4 @@
-import { History, Layers, LogOut } from "lucide-react";
+import { History, Layers, LogOut, Radio } from "lucide-react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { clearAuth, getUsername } from "@/api";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -51,6 +51,21 @@ export function Navbar() {
             >
               <History className="size-4" />
               <span>Moje postępy</span>
+            </NavLink>
+
+            <NavLink
+              to="/live"
+              className={({ isActive }) =>
+                cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+                  isActive
+                    ? "bg-accent text-accent-foreground"
+                    : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                )
+              }
+            >
+              <Radio className="size-4" />
+              <span>Quiz na żywo</span>
             </NavLink>
           </nav>
         </div>

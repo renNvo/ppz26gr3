@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom
 import { isLoggedIn } from "@/api";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { HistoryPage } from "@/pages/HistoryPage";
+import { LiveQuizPage } from "@/pages/LiveQuizPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { QuizPage } from "@/pages/QuizPage";
 import { RegisterPage } from "@/pages/RegisterPage";
@@ -34,6 +35,7 @@ export function App() {
           <Route path="/history" element={<HistoryPage />} />
         </Route>
 
+        <Route path="/live" element={<LiveQuizPage />} />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

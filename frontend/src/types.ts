@@ -98,3 +98,61 @@ export interface QuizHistoryItem {
   maxPoints: number;
   scorePercent: number;
 }
+
+export type LiveRoomStatus = "LOBBY" | "ACTIVE" | "FINISHED";
+
+export interface LiveLobby {
+  code: string;
+  setName: string;
+  status: LiveRoomStatus;
+  hostNickname: string;
+  players: string[];
+}
+
+export interface LiveRoomCreatedResponse {
+  code: string;
+  hostToken: string;
+  lobby: LiveLobby;
+}
+
+export interface LiveJoinRoomResponse {
+  playerToken: string;
+  lobby: LiveLobby;
+}
+
+export interface LiveOption {
+  id: number;
+  text: string;
+}
+
+export interface LiveQuestion {
+  questionNumber: number;
+  totalQuestions: number;
+  question: string;
+  options: LiveOption[];
+}
+
+export interface LiveProgress {
+  questionNumber: number;
+  totalQuestions: number;
+  answeredPlayers: number;
+  totalPlayers: number;
+}
+
+export interface LivePlayerResult {
+  rank: number;
+  nickname: string;
+  points: number;
+}
+
+export interface LiveResults {
+  code: string;
+  totalQuestions: number;
+  ranking: LivePlayerResult[];
+}
+
+export interface LiveAnswerPayload {
+  playerToken: string;
+  questionNumber: number;
+  optionId: number;
+}

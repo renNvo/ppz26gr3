@@ -5,6 +5,7 @@ import {
   GraduationCap,
   Pencil,
   Plus,
+  Radio,
   Trash2,
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
@@ -341,23 +342,43 @@ export function SetDetailPage() {
                   )}
 
                   {flashcards.length >= 4 ? (
-                    <Link
-                      to={`/sets/${currentSet.id}/quiz`}
-                      className={buttonClasses({ variant: "quiz", size: "sm" })}
-                    >
-                      <ClipboardCheck className="size-4" />
-                      <span>Rozpocznij quiz</span>
-                    </Link>
-                  ) : (
-                    <span
-                      className="inline-flex"
-                      title="Quiz wymaga co najmniej 4 fiszek w zestawie"
-                    >
-                      <Button variant="quiz" size="sm" disabled>
+                    <>
+                      <Link
+                        to={`/sets/${currentSet.id}/quiz`}
+                        className={buttonClasses({ variant: "quiz", size: "sm" })}
+                      >
                         <ClipboardCheck className="size-4" />
                         <span>Rozpocznij quiz</span>
-                      </Button>
-                    </span>
+                      </Link>
+                      <Link
+                        to={`/live?setId=${currentSet.id}`}
+                        className={buttonClasses({ variant: "secondary", size: "sm" })}
+                      >
+                        <Radio className="size-4" />
+                        <span>Quiz na żywo</span>
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <span
+                        className="inline-flex"
+                        title="Quiz wymaga co najmniej 4 fiszek w zestawie"
+                      >
+                        <Button variant="quiz" size="sm" disabled>
+                          <ClipboardCheck className="size-4" />
+                          <span>Rozpocznij quiz</span>
+                        </Button>
+                      </span>
+                      <span
+                        className="inline-flex"
+                        title="Quiz na żywo wymaga co najmniej 4 fiszek w zestawie"
+                      >
+                        <Button variant="secondary" size="sm" disabled>
+                          <Radio className="size-4" />
+                          <span>Quiz na żywo</span>
+                        </Button>
+                      </span>
+                    </>
                   )}
                 </div>
               </div>
