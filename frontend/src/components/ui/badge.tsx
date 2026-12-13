@@ -7,7 +7,7 @@ const BADGE_STYLES: Record<BadgeVariant, string> = {
   default: "bg-primary text-primary-foreground border-transparent",
   secondary: "bg-secondary text-secondary-foreground border-transparent",
   outline: "border-border text-foreground",
-  destructive: "bg-destructive text-white border-transparent",
+  destructive: "bg-destructive text-destructive-foreground border-transparent",
 };
 
 interface BadgeProps extends React.ComponentProps<"span"> {

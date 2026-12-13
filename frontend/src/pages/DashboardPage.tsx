@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ClipboardCheck,
+  Download,
   FolderOpen,
   GraduationCap,
   Plus,
@@ -8,6 +9,7 @@ import {
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { ApiError, clearAuth, isSessionExpiredError, setsApi } from "@/api";
+import { ExportSetDialog } from "@/components/ExportSetDialog";
 import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -38,6 +40,7 @@ export function DashboardPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [setToDelete, setSetToDelete] = useState<FlashcardSet | null>(null);
   const [isDeletingSet, setIsDeletingSet] = useState(false);
+  const [setToExport, setSetToExport] = useState<FlashcardSet | null>(null);
 
   async function loadSets() {
     setIsLoading(true);
@@ -281,17 +284,30 @@ export function DashboardPage() {
                       {set.name}
                     </Link>
                   </CardTitle>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="size-8 shrink-0 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={`Usuń zestaw ${set.name}`}
-                    title="Usuń zestaw"
-                    onClick={() => setSetToDelete(set)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="size-8 p-0 text-muted-foreground hover:text-foreground"
+                      aria-label={`Eksportuj zestaw ${set.name}`}
+                      title="Eksportuj zestaw"
+                      onClick={() => setSetToExport(set)}
+                    >
+                      <Download className="size-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="size-8 p-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                      aria-label={`Usuń zestaw ${set.name}`}
+                      title="Usuń zestaw"
+                      onClick={() => setSetToDelete(set)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
                 </CardHeader>
 
                 <CardContent className="flex-1">
@@ -347,6 +363,14 @@ export function DashboardPage() {
           if (!isDeletingSet) setSetToDelete(null);
         }}
         onConfirm={handleConfirmDeleteSet}
+      />
+
+      <ExportSetDialog
+        open={setToExport !== null}
+        onOpenChange={(open) => {
+          if (!open) setSetToExport(null);
+        }}
+        set={setToExport}
       />
     </div>
   );

@@ -8,8 +8,13 @@
       try {
         var saved = localStorage.getItem("memora-theme");
         var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (saved === "dark" || (saved !== "light" && prefersDark)) {
-          document.documentElement.classList.add("dark");
+        document.documentElement.classList.toggle(
+          "dark",
+          saved === "dark" || (saved !== "light" && prefersDark)
+        );
+        var palette = localStorage.getItem("memora-palette");
+        if (["indigo", "emerald", "ocean", "rose", "amber", "contrast"].indexOf(palette) !== -1) {
+          document.documentElement.dataset.theme = palette;
         }
       } catch (e) {}
     </script>

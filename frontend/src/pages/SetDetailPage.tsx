@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
   ClipboardCheck,
+  Download,
   GraduationCap,
   Pencil,
   Plus,
@@ -10,6 +11,7 @@ import {
 } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, flashcardsApi, setsApi } from "@/api";
+import { ExportSetDialog } from "@/components/ExportSetDialog";
 import { Navbar } from "@/components/Navbar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -52,6 +54,7 @@ export function SetDetailPage() {
 
   const [flashcardToDelete, setFlashcardToDelete] = useState<Flashcard | null>(null);
   const [isDeletingCard, setIsDeletingCard] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   useEffect(() => {
     setIsEditingSet(false);
@@ -380,6 +383,15 @@ export function SetDetailPage() {
                       </span>
                     </>
                   )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsExportOpen(true)}
+                  >
+                    <Download className="size-4" />
+                    <span>Eksportuj</span>
+                  </Button>
                 </div>
               </div>
             )}
@@ -563,6 +575,13 @@ export function SetDetailPage() {
           if (!isDeletingCard) setFlashcardToDelete(null);
         }}
         onConfirm={handleConfirmDeleteFlashcard}
+      />
+
+      <ExportSetDialog
+        open={isExportOpen}
+        onOpenChange={setIsExportOpen}
+        set={currentSet}
+        initialFlashcards={flashcards}
       />
     </div>
   );

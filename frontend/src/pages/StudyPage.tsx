@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   Eye,
   EyeOff,
   RotateCcw,
@@ -19,6 +20,7 @@ import {
   CardFooter,
   CardHeader,
 } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import type { StudySession } from "@/types";
 
 export function StudyPage() {
@@ -153,6 +155,15 @@ export function StudyPage() {
                   <RotateCcw className="size-4" />
                   <span>Powtórz zestaw</span>
                 </Button>
+                {total >= 4 && (
+                  <Link
+                    to={`/sets/${session.setId}/quiz`}
+                    className={buttonClasses({ variant: "quiz" })}
+                  >
+                    <ClipboardCheck className="size-4" />
+                    <span>Rozpocznij quiz</span>
+                  </Link>
+                )}
                 <Link
                   to={`/sets/${session.setId}`}
                   className={buttonClasses({ variant: "outline" })}
@@ -191,12 +202,7 @@ export function StudyPage() {
                 </span>
                 <span className="text-muted-foreground">{progressPercent}%</span>
               </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-primary/20">
-                <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
+              <Progress value={progressPercent} />
             </div>
 
             <Card className="min-h-72 justify-between">
